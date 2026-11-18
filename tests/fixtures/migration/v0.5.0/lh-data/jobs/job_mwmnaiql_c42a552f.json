@@ -1,0 +1,13 @@
+{
+	"id": "job_mwmnaiql_c42a552f",
+	"kind": "research",
+	"chatId": "chat_mwmnaiq6_8e06e250",
+	"toolCallId": "call_fixture_done",
+	"status": "done",
+	"activity": "delivered",
+	"createdAt": "2026-11-18T21:40:22.749Z",
+	"updatedAt": "2026-11-18T21:40:22.749Z",
+	"result": {
+		"brief": "fixture"
+	}
+}

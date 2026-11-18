@@ -97,6 +97,10 @@ contextBridge.exposeInMainWorld("lh", {
 	installUpdate: () => ipcRenderer.send("lh:update-install"),
 	getUpdateState: () => ipcRenderer.invoke("lh:update:get"),
 	checkForUpdates: () => ipcRenderer.invoke("lh:update:check"),
+	// The original install (main.cjs originalStatus): what is left of it, and the two removals.
+	getOriginalInstall: () => ipcRenderer.invoke("lh:original:get"),
+	removeOriginalProgram: () => ipcRenderer.invoke("lh:original:remove-program"),
+	deleteOriginalData: () => ipcRenderer.invoke("lh:original:delete-data"),
 	onOpenSettings: (cb) => {
 		openSettingsListener = cb;
 		if (pendingOpenSettings !== null) {

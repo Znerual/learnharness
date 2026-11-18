@@ -110,7 +110,7 @@ install the result over the old one.
 
 ## Your data
 
-Sessions, notes, settings and API keys are stored in `~/.config/LearnHarness`. Building and
+Sessions, notes, settings and API keys are stored in `~/.config/LearnHarness Vault`. Building and
 installing a new version does not touch that folder.
 
 ## Troubleshooting
@@ -131,5 +131,5 @@ installing a new version does not touch that folder.
 
 Delete `~/Applications/LearnHarness.AppImage`, or run `sudo apt remove learnharness` for the
 `.deb`. Delete `~/learnharness-vault-linux` to remove the build checkout. Delete
-`~/.config/LearnHarness` only if you also want to remove your data; with a vault account, your
+`~/.config/LearnHarness Vault` only if you also want to remove your data; with a vault account, your
 records stay in the vault.
