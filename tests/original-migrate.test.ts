@@ -283,7 +283,7 @@ describe("the flow at the first start", () => {
 		assert.equal(fs.existsSync(m.userData), false);
 	});
 	it("an old build of this fork: copied and removed without a question", async () => {
-		const m = machine("v0.4.2001", { deb: "0.6.2103" });
+		const m = machine("v0.4.2001", { deb: "0.6.2104" });
 		fs.writeFileSync(path.join(m.dataDir, "vault-secrets.bin"), "keyring-bound");
 		assert.deepEqual(await m.run({ "vault-sign-in": "ok" }), { data: "copied", program: "removed" });
 		assert.deepEqual(m.asked, ["vault-sign-in"]);
@@ -294,7 +294,7 @@ describe("the flow at the first start", () => {
 		assert.deepEqual(self.asked, []);
 	});
 	it("a removal that fails is shown once and not retried at every start", async () => {
-		const m = machine("v0.4.2001", { deb: "0.6.2103", removeFails: true });
+		const m = machine("v0.4.2001", { deb: "0.6.2104", removeFails: true });
 		assert.deepEqual(await m.run({ "remove-failed": "ok" }), { data: "copied", program: "failed" });
 		m.asked.length = 0;
 		m.ran.length = 0;

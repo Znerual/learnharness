@@ -2,7 +2,7 @@
 
 Status: implemented on `feat/own-identity`, not released. Decision: [ADR 0008](adr/0008-the-fork-has-its-own-install-identity.md). Code: `electron/original-install.cjs` (find, remove), `electron/original-migrate.cjs` (check, copy), `electron/original-flow.cjs` (order and consent), wired in `electron/main.cjs` (`offerOriginalInstall`, the dialogs' wording, the Settings actions); `components/settings/original-install-settings.tsx`. Tests: `tests/original-install.test.ts`, `tests/original-migrate.test.ts`, `tests/own-identity.test.ts`, `tests/render-original-install-settings.test.tsx`, and for the bridge build `tests/identity-handover.test.ts`.
 
-"The original" is every LearnHarness under the old shared identity: upstream (0.3.0 to 0.6.1 and whatever follows) and this fork's builds up to 0.6.2103. LearnHarness Vault installs beside it.
+"The original" is every LearnHarness under the old shared identity: upstream (0.3.0 to 0.6.1 and whatever follows) and this fork's builds up to 0.6.2104. LearnHarness Vault installs beside it.
 
 ## What the learner sees
 
@@ -25,7 +25,7 @@ Other dialogs: "Close the original LearnHarness first" (it has its data folder o
 | macOS | `~/Library/Application Support/LearnHarness` | `LearnHarness.app` in `/Applications` or `~/Applications` whose bundle id is `com.learnharness.LearnHarness` |
 | Linux | `$XDG_CONFIG_HOME/LearnHarness` or `~/.config/LearnHarness` | The deb package `learnharness`; AppImage files `LearnHarness-<version>-….AppImage` in `~/Applications`, `~/AppImages`, `~/Downloads`, `~/Desktop`, `~/.local/bin`, `~/bin`, `~`, and those a launcher entry in `~/.local/share/applications` points to |
 
-A data folder counts when it has `data/` or `auth.json`. LearnHarness Vault's own AppImage has the same file name pattern; its version (above 0.6.2103 with a fork patch number) and its own path keep it out of the list. An AppImage kept in another folder is not found and stays; nothing breaks, the learner deletes the file.
+A data folder counts when it has `data/` or `auth.json`. LearnHarness Vault's own AppImage has the same file name pattern; its version (above 0.6.2104 with a fork patch number) and its own path keep it out of the list. An AppImage kept in another folder is not found and stays; nothing breaks, the learner deletes the file.
 
 The original counts as running while Chromium's lock in its data folder is held (`SingletonLock` naming a live process; on Windows a `lockfile` that cannot be opened).
 
@@ -53,8 +53,8 @@ A removal that fails is shown once with the reason and recorded as `failed`; the
 
 ## Coming from an old fork build
 
-1. Builds up to 0.6.2102 update to 0.6.2103 (the only version their feed offers, ADR 0008).
-2. 0.6.2103 updates to the first LearnHarness Vault build. On Windows the installer starts the new program. The deb updater restarts 0.6.2103, which finds `/opt/LearnHarness Vault/learnharness-vault` and starts it instead of itself (`electron/identity-handover.cjs`). An AppImage is replaced in place.
+1. Builds up to 0.6.2103 update to 0.6.2104 (the only version their feed offers, ADR 0008).
+2. 0.6.2104 updates to the first LearnHarness Vault build. On Windows the installer starts the new program. The deb updater restarts 0.6.2104, which finds `/opt/LearnHarness Vault/learnharness-vault` and starts it instead of itself (`electron/identity-handover.cjs`). An AppImage is replaced in place.
 3. LearnHarness Vault copies the data and removes the old program without questions. The device keeps its identity (`local/device.json` is copied), so the vault sees the same device.
 
 ## Verified, and not
@@ -62,4 +62,4 @@ A removal that fails is shown once with the reason and recorded as `failed`; the
 - Unit tests on fakes for every system, and on data folders written by upstream 0.3.0, 0.4.1, 0.5.0, 0.6.1 and fork 0.3.6001, 0.3.8001, 0.4.2001 with each release's own store code (`tests/fixtures/migration/`).
 - A deb built from this branch: package `learnharness-vault`, `/opt/LearnHarness Vault/learnharness-vault`, `learnharness-vault.desktop`; no file in common with the `learnharness` package.
 - The copy on a real fork data folder (Linux).
-- **Not yet run:** the whole flow with real installers. Before the release: on Windows, install upstream 0.6.1 and fork 0.6.2103 in turn, then the new build (registry key, silent uninstall, the update from 0.6.2103); on Linux, the deb update from 0.6.2103 (handover) and `pkexec` removal; on macOS, the bundle check and that `mac.artifactName` and `dmg.artifactName` give the file names `scripts/verify-release.ts` expects.
+- **Not yet run:** the whole flow with real installers. Before the release: on Windows, install upstream 0.6.1 and fork 0.6.2104 in turn, then the new build (registry key, silent uninstall, the update from 0.6.2104); on Linux, the deb update from 0.6.2104 (handover) and `pkexec` removal; on macOS, the bundle check and that `mac.artifactName` and `dmg.artifactName` give the file names `scripts/verify-release.ts` expects.

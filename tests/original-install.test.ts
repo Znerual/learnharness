@@ -158,7 +158,7 @@ describe("the original program", () => {
 			"/home/a": "dir",
 			"/home/a/Applications": "dir",
 			[own]: "elf",
-			"/home/a/Applications/LearnHarness-0.6.2104-x86_64.AppImage": "elf", // another copy of this program
+			"/home/a/Applications/LearnHarness-0.6.2105-x86_64.AppImage": "elf", // another copy of this program
 			"/home/a/Applications/LearnHarness-0.6.1-x86_64.AppImage": "elf",
 			"/home/a/Downloads": "dir",
 			"/home/a/Downloads/LearnHarness-0.4.2001-x86_64.AppImage": "elf",
@@ -188,8 +188,8 @@ describe("upstream or an old build of this fork", () => {
 	it("the program's version decides; the data folder only without a program", () => {
 		assert.equal(original.isOldForkBuild({ data: null, programs: [{ version: "0.6.1" }] }), false);
 		assert.equal(original.isOldForkBuild({ data: { fork: true }, programs: [{ version: "0.6.1" }] }), false);
-		assert.equal(original.isOldForkBuild({ data: { fork: false }, programs: [{ version: "0.6.2103" }] }), true);
-		assert.equal(original.isOldForkBuild({ data: { fork: true }, programs: [{ version: "0.6.2103" }, { version: "0.6.1" }] }), false);
+		assert.equal(original.isOldForkBuild({ data: { fork: false }, programs: [{ version: "0.6.2104" }] }), true);
+		assert.equal(original.isOldForkBuild({ data: { fork: true }, programs: [{ version: "0.6.2104" }, { version: "0.6.1" }] }), false);
 		assert.equal(original.isOldForkBuild({ data: { fork: true }, programs: [{ version: null }] }), false);
 		assert.equal(original.isOldForkBuild({ data: { fork: true }, programs: [] }), true);
 		assert.equal(original.isOldForkBuild({ data: { fork: false }, programs: [] }), false);

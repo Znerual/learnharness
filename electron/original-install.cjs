@@ -3,7 +3,7 @@
  * The original install (owner, 2026-11-18; docs/adr/0008).
  *
  * "Original" is every LearnHarness under the old shared identity: upstream
- * (all releases) and this fork's builds up to 0.6.2103. They are
+ * (all releases) and this fork's builds up to 0.6.2104. They are
  * com.learnharness.LearnHarness / product name "LearnHarness" / package
  * "learnharness". This build ("LearnHarness Vault") installs beside one.
  *
@@ -24,7 +24,7 @@ const ORIGINAL_PACKAGE_NAME = "learnharness";
 /** electron-builder's uninstall key: UUID v5 of the appId in its own namespace (NsisTarget.js). */
 const ORIGINAL_NSIS_GUID = "77b5eb49-b765-518e-978c-2628b862e900";
 /** The last fork build under the shared identity. Fork versions above it are this program. */
-const LAST_SHARED_FORK_VERSION = "0.6.2103";
+const LAST_SHARED_FORK_VERSION = "0.6.2104";
 
 const VERSION = /^(\d+)\.(\d+)\.(\d+)$/;
 

@@ -1,8 +1,8 @@
 # The fork has its own install identity
 
-Status: Accepted (2026-11-18), implemented on `feat/own-identity`, not released. It ships in the first release after 0.6.2103.
+Status: Accepted (2026-11-18), implemented on `feat/own-identity`, not released. It ships in the first release after 0.6.2104.
 
-Until 0.6.2103 the fork was built with upstream's install identity: appId `com.learnharness.LearnHarness`, product name `LearnHarness`, package name `learnharness`. The systems therefore saw one program:
+Until 0.6.2104 the fork was built with upstream's install identity: appId `com.learnharness.LearnHarness`, product name `LearnHarness`, package name `learnharness`. The systems therefore saw one program:
 
 - A fork installer replaced an upstream install without asking (same NSIS uninstall key and folder on Windows, same bundle on macOS, same deb package).
 - Both programs used one data folder. The fork raises the graph format stamp from 1 to 2 at the first graph write, and upstream refuses stamp 2. Trying the fork once ended the upstream install.
@@ -12,7 +12,7 @@ Until 0.6.2103 the fork was built with upstream's install identity: appId `com.l
 
 The fork is its own program, **LearnHarness Vault**.
 
-| | Original (upstream, fork up to 0.6.2103) | This fork from the next release |
+| | Original (upstream, fork up to 0.6.2104) | This fork from the next release |
 | --- | --- | --- |
 | appId | `com.learnharness.LearnHarness` | `io.github.znerual.learnharness` (the Android app's id) |
 | Product name | `LearnHarness` | `LearnHarness Vault` |
@@ -35,11 +35,12 @@ Texts inside the app stay "LearnHarness". Only what the operating system sees ch
 
 **Old fork builds need a way across.** Their updater installs the new program beside them. The deb updater then restarts the program it was started from, the old build, which finds the same update again. So:
 
-- 0.6.2103, the last build with the shared identity, looks for the new program at every start and starts it instead of itself (`electron/identity-handover.cjs`). The install paths in the table are baked into that build; `tests/own-identity.test.ts` holds this branch's configuration to them.
-- Every device must take 0.6.2103 before any later build. The vault host's feed `/updates/` is frozen at 0.6.2103 (learnharness-vault `publish-update.sh --legacy` refuses every other version); 0.6.2103 and later builds read `/updates/2/`. The fork's GitHub releases feed gets 0.6.2103 as its last release, with the vault host's feed baked in, and no release after it.
-- A build older than 0.6.2103 that receives a new-identity deb by another route (installed by hand) is not harmed: both programs then exist side by side, and the new one removes the old one.
+- 0.6.2104, the last build with the shared identity, looks for the new program at every start and starts it instead of itself (`electron/identity-handover.cjs`). The install paths in the table are baked into that build; `tests/own-identity.test.ts` holds this branch's configuration to them.
+- 0.6.2104 is that build because 0.6.2103 was published (2026-11-18) before the handover existed.
+- Every device must take 0.6.2104 before any later build. The vault host's feed `/updates/` is frozen at 0.6.2104 (learnharness-vault `publish-update.sh --legacy` refuses every other version); 0.6.2104 and later builds read `/updates/2/`. The fork's GitHub releases feed gets 0.6.2104 as its last release, with the vault host's feed baked in, and no release after it.
+- A build older than 0.6.2104 that receives a new-identity deb by another route (installed by hand) is not harmed: both programs then exist side by side, and the new one removes the old one.
 
-**Old fork builds are moved without a question.** The learner already chose this fork. The new program copies the data and removes the old build silently; only failures are shown. Whether the original is an old fork build is decided by its version (the fork counts in the patch, from 1000; versions up to 0.6.2103 are the shared identity), or, when no program is found, by the device identity in its data folder.
+**Old fork builds are moved without a question.** The learner already chose this fork. The new program copies the data and removes the old build silently; only failures are shown. Whether the original is an old fork build is decided by its version (the fork counts in the patch, from 1000; versions up to 0.6.2104 are the shared identity), or, when no program is found, by the device identity in its data folder.
 
 **Secrets bound to the app name do not move on Linux and macOS.** `vault-secrets.bin` is encrypted with a key that the system keyring files under the app name. On Windows (DPAPI, bound to the user) it is copied. Elsewhere the vault asks for one new sign-in. Upstream has no such file.
 

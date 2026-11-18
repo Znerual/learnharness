@@ -1,7 +1,7 @@
 /**
  * The fork's own install identity (docs/adr/0008). Three values in
  * electron-builder.yml decide where the installers put the program. The
- * 0.6.2103 build has those places baked in (electron/identity-handover.cjs)
+ * 0.6.2104 build has those places baked in (electron/identity-handover.cjs)
  * and starts this program from them, so they must never drift.
  */
 
@@ -37,7 +37,7 @@ describe("the fork's own install identity", () => {
 		assert.match(yml, /^extraMetadata:\n(?:  #.*\n)*  name: learnharness-vault\n(?:  #.*\n)*  desktopName: learnharness-vault\.desktop\n/m);
 		assert.match(fs.readFileSync(path.join(ROOT, "electron/main.cjs"), "utf8"), /^const PRODUCT_NAME = "LearnHarness Vault";$/m);
 	});
-	it("matches the places the 0.6.2103 build starts it from", () => {
+	it("matches the places the 0.6.2104 build starts it from", () => {
 		assert.equal(handover.SUCCESSOR_PRODUCT_NAME, value("productName"));
 		assert.equal(handover.SUCCESSOR_PACKAGE_NAME, "learnharness-vault");
 		// app-builder-lib: per-user one-click NSIS installs into Programs\<package name>, the exe is
@@ -63,13 +63,13 @@ describe("the fork's own install identity", () => {
 		assert.doesNotMatch(yml, /artifactName: .*productName/);
 	});
 	it("tells upstream, old fork builds and its own builds apart by version", () => {
-		assert.equal(original.LAST_SHARED_FORK_VERSION, "0.6.2103");
+		assert.equal(original.LAST_SHARED_FORK_VERSION, "0.6.2104");
 		assert.equal(original.versionKind("0.3.0"), "upstream");
 		assert.equal(original.versionKind("0.6.1"), "upstream");
 		assert.equal(original.versionKind("1.2.0"), "upstream");
 		assert.equal(original.versionKind("0.3.6001"), "fork");
-		assert.equal(original.versionKind("0.6.2103"), "fork");
-		assert.equal(original.versionKind("0.6.2104"), "own");
+		assert.equal(original.versionKind("0.6.2104"), "fork");
+		assert.equal(original.versionKind("0.6.2105"), "own");
 		assert.equal(original.versionKind("0.7.1001"), "own");
 		assert.equal(original.versionKind("0.6.1-beta.1"), "unknown");
 		assert.equal(original.versionKind(null), "unknown");

@@ -7,7 +7,7 @@ import { SettingsRow } from "./controls.tsx";
 /**
  * What is left of the original install (electron/main.cjs originalStatus):
  * "LearnHarness" under the identity this fork shared with upstream until
- * 0.6.2103. This program copied its data at the first start; the folder and
+ * 0.6.2104. This program copied its data at the first start; the folder and
  * the program stay until the learner removes them here.
  */
 export type OriginalInstall = {

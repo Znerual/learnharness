@@ -201,7 +201,7 @@ function handOverToSuccessor() {
 
 // ── The original install (docs/adr/0008, docs/original-install-migration.md) ──
 // This program installs beside "LearnHarness" (upstream, or a fork build up
-// to 0.6.2103). At start it offers to copy that install's data and to remove
+// to 0.6.2104). At start it offers to copy that install's data and to remove
 // its program; Settings → General keeps both actions available afterwards.
 
 /** Outside effects for electron/original-install.cjs. */

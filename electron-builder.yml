@@ -10,7 +10,7 @@
 #     the login keychain; notary credentials in the LH_NOTARY keychain
 #     profile; the profile + team env vars are baked into desktop:dist).
 # INSTALL IDENTITY (owner, 2026-11-18; docs/adr/0008): the fork is its own
-# program, "LearnHarness Vault". Upstream and the fork builds up to 0.6.2103
+# program, "LearnHarness Vault". Upstream and the fork builds up to 0.6.2104
 # are com.learnharness.LearnHarness / "LearnHarness" / package "learnharness";
 # a fork build with that identity overwrote an upstream install without
 # asking and shared its data folder. This build installs beside such an
@@ -23,7 +23,7 @@
 #                executable and desktop file. app-builder-lib takes these from
 #                package.json "name", not from productName; with the old name
 #                the installer would write into the old program's folder.
-# electron/identity-handover.cjs in the 0.6.2103 build has these paths baked
+# electron/identity-handover.cjs in the 0.6.2104 build has these paths baked
 # in; tests/own-identity.test.ts keeps the three values and the paths equal.
 # Installer FILE names stay "LearnHarness-<version>-..." (artifactName
 # below): the update feed, the release check and the website name them.
