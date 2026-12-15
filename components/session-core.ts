@@ -16,6 +16,7 @@
 import type { AgentEvent } from "@earendil-works/pi-agent-core";
 import type { ToolResultMessage } from "@earendil-works/pi-ai";
 import {
+	ANTIGRAVITY_PROVIDER,
 	needsContinuation,
 	activeProblemOf,
 	activeProblemOccurrenceOf,
@@ -28,6 +29,7 @@ import {
 	newThinkingMessage,
 	newUserMessage,
 	projectView,
+	sendToUserText,
 	type ChatInput,
 	type LhMarkerMessage,
 	type LhMessage,
@@ -43,6 +45,9 @@ import { copyImmutableData, pendingPluginQuestionOf, pluginQuestionCallsOf } fro
 import { pluginQuestionOccurrenceKey, samePluginQuestionOccurrence, type PluginQuestionAnswerState, type PluginQuestionSnapshot, type PluginQuestionOccurrence } from "../src/core/index.ts";
 
 import type { PluginProblemSnapshot, PluginProblemSubmissionState } from "../src/core/index.ts";
+import { ClipboardImageDraft } from "./clipboard-images";
+
+type NativeQuestionDraft = QuestionDraft & { clipboard?: ClipboardImageDraft };
 
 export interface PluginProblemAvailability { problemId: string; status: "available" | "unavailable"; /** Not posed on this device: the learner must allow its checks first. */ otherDevice?: true }
 export interface PluginProblemDraft { submission: PluginProblemSubmissionState; thinking: string }
@@ -58,6 +63,8 @@ export interface SessionRecordSnapshot {
 	/** Multi-device: another device's running work in this session, if any. */
 	ownedElsewhere?: { deviceId: string; deviceName: string; since: string; kind: "turn" | "job" } | null;
 }
+export type SessionStatsSnapshot = Pick<SessionRecordSnapshot, "turns" | "pricing">;
+
 export interface SessionRecordReadOptions {
 	adoption?: "replace" | "append" | "none";
 	signal?: AbortSignal;
@@ -213,9 +220,35 @@ function sameDetails(a: unknown, b: unknown): boolean {
 	return JSON.stringify(a) === JSON.stringify(b);
 }
 
+// The wire carries full partial messages, not the individual token events.
+// The last native block is the best available indication of which Markdown
+// can still grow. Use its projected step, not the last displayed part:
+// projectView moves reasoning above prose and groups several native messages.
+function activeMarkdownPartId(message: LhMessage | undefined, view: readonly LhViewMessage[]): string | undefined {
+	if (message?.role !== "assistant") return undefined;
+	const block = message.content.at(-1);
+	const kind = !block || block.type === "thinking" ? "reasoning"
+		: block.type === "text" || sendToUserText(block) !== undefined ? "text" : undefined;
+	if (!kind) return undefined;
+	for (let i = view.length - 1; i >= 0; i--) {
+		let candidate: string | undefined;
+		const parts = view[i]!.parts;
+		for (let j = parts.length - 1; j >= 0; j--) {
+			const part = parts[j]!;
+			if (part.type === "step-start") {
+				if (part.sourceMessageId === message.id) return candidate;
+				candidate = undefined;
+			} else if (part.type === kind && candidate === undefined) candidate = part.id;
+		}
+	}
+	return undefined;
+}
+
 export interface SessionState {
 	pluginProblemAvailability?: PluginProblemAvailability;
 	messages: LhViewMessage[];
+	/** Client-only presentation: the active Markdown part, distinct from turn/tool liveness. */
+	activeMarkdownPartId: string | undefined;
 	nativeMessages: LhMessage[];
 	canonicalMessages: LhMessage[];
 	/** Server-read history only; optimistic bubbles are not delivery proof. */
@@ -282,7 +315,7 @@ export class SessionModel {
 	// at every full sync; the write-ahead absorbs the optimistic entries.
 	private base: LhMessage[];
 	private tail: LhMessage[] = [];
-	private questionDrafts = new Map<string, QuestionDraft>();
+	private questionDrafts = new Map<string, NativeQuestionDraft>();
 	private pluginQuestionDrafts = new Map<string, PluginQuestionDraft>();
 	private pluginProblemDrafts = new Map<string, PluginProblemDraft>();
 	private pluginProblemAvailability?: PluginProblemAvailability;
@@ -365,7 +398,7 @@ export class SessionModel {
 		return messages;
 	}
 
-	getState(): SessionState {
+	getState(selectedModel?: string): SessionState {
 		const live =
 			this.statusValue === "submitted" || this.statusValue === "streaming"
 				? { executions: this.executions, inFlight: true, streamingIds: this.streamingIds }
@@ -380,12 +413,16 @@ export class SessionModel {
 			!this.incompleteUsageIds.has(latest.id) && (!live || latest.id === this.liveFailureId)
 				? { message: latest.errorMessage ?? "An error occurred." }
 				: null;
+		const view = projectView(messages, live);
+		const activeMessage = live && this.streamingMessageId !== null
+			? this.tail.findLast(m => m.id === this.streamingMessageId) : undefined;
 		return {
-			messages: projectView(messages, live),
+			messages: view,
+			activeMarkdownPartId: activeMarkdownPartId(activeMessage, view),
 			nativeMessages: messages,
 			canonicalMessages: this.base,
 			hasConfirmedConversation: this.base.some(m => m.role === "user" || m.role === "assistant"),
-			contextTokens: measuredContextTokens(messages, this.incompleteUsageIds),
+			contextTokens: measuredContextTokens(messages, this.incompleteUsageIds, selectedModel?.startsWith(`${ANTIGRAVITY_PROVIDER}:`)),
 			status: this.statusValue,
 			evaluating: this.statusValue === "submitted" && this.evaluationOwner !== null && this.evaluationOwner === this.consumeAbort,
 			reconciliation: this.reconciliationValue,
@@ -478,6 +515,18 @@ export class SessionModel {
 			this.replaceMessages(record.messages, record.turnError, record.pluginQuestionAvailability, record.pluginProblemAvailability);
 		}
 		return record;
+	}
+
+	/** Usage-only read. Observe canonical ordering without adopting a record or
+	 * letting a stats response invalidate a pending transcript read. */
+	async readStats(signal?: AbortSignal): Promise<SessionStatsSnapshot | undefined> {
+		const ticket = ++this.canonicalIssued;
+		const epoch = this.canonicalEpoch;
+		const response = await this.fetch(`/api/chats/${encodeURIComponent(this.chatId)}?view=stats`, { signal });
+		if (!response.ok) throw new Error("Could not refresh session stats.");
+		const stats = await response.json() as SessionStatsSnapshot;
+		if (signal?.aborted || epoch !== this.canonicalEpoch || ticket < this.canonicalAcknowledged) return undefined;
+		return stats;
 	}
 
 	/** Read-only canonical adoption: never sends a replacement teacher turn. */
@@ -660,6 +709,9 @@ export class SessionModel {
 						this.errorValue = null;
 					}
 				} else this.incompleteUsageIds.add(id);
+				// Set the active slot before notifying the view, including at the
+				// message_end boundary (the application turn may still be running).
+				if (agent.type === "message_end") this.streamingMessageId = null;
 				if (agent.type === "message_start") {
 					this.streamingMessageId = id;
 					this.streamingIds.add(id);
@@ -671,9 +723,6 @@ export class SessionModel {
 						const idx = this.tail.findIndex((m) => m.id === id);
 						this.tail = idx === -1 ? [...this.tail, withId] : this.tail.with(idx, withId);
 					});
-				}
-				if (agent.type === "message_end") {
-					this.streamingMessageId = null; // slot done — next start mints fresh
 				}
 				return true; // a message event is view work, even empty content
 			}
@@ -749,6 +798,7 @@ export class SessionModel {
 			// A cancelled consume may finish after its replacement has entered
 			// Thinking. Only the current owner can settle shared state.
 			if (this.consumeAbort === controller) {
+				this.streamingMessageId = null;
 				this.streamingIds = new Set();
 				this.executions = new Map();
 				if (sawDone) {
@@ -1177,10 +1227,18 @@ export class SessionModel {
 		this.questionDrafts.set(questionKey, { ...this.questionDrafts.get(questionKey), ...draft });
 	}
 
-	private forgetResolvedDrafts(record: readonly LhMessage[]): void {
+	/** Same lifetime and question key as the existing in-memory form draft. */
+	questionImageDraft(questionKey: string): ClipboardImageDraft {
+		const draft = this.questionDrafts.get(questionKey) ?? {};
+		const clipboard = draft.clipboard ??= new ClipboardImageDraft();
+		this.questionDrafts.set(questionKey, draft);
+		return clipboard;
+	}
+
+	private forgetResolvedDrafts(record: readonly LhMessage[], livePendingKey?: string): void {
 		const pendingKey = pendingQuestionOf(record)?.key;
 		for (const key of this.questionDrafts.keys()) {
-			if (key !== pendingKey) this.questionDrafts.delete(key);
+			if (key !== pendingKey && key !== livePendingKey) this.questionDrafts.delete(key);
 		}
 		for (const [id, key] of this.unconfirmedAnswers) {
 			if (key !== pendingKey) this.unconfirmedAnswers.delete(id);
@@ -1237,8 +1295,9 @@ export class SessionModel {
 		this.mutate(() => {
 			this.base = record;
 			if (updateAvailability) { this.pluginQuestionAvailability = availability; this.pluginProblemAvailability = problemAvailability; }
-			this.forgetResolvedDrafts(record);
 			this.tail = this.tail.filter((m) => !(typeof m.id === "string" && recordIds.has(m.id)) && !absorbed(m, record));
+			// Append-only refreshes can precede a live question's durable pose.
+			this.forgetResolvedDrafts(record, pendingQuestionOf(this.nativeHistory())?.key);
 		});
 		return true;
 	}

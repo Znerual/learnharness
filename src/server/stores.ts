@@ -21,6 +21,7 @@ import { syncCustomProvider } from "./custom-provider.ts";
 import { configureWorkerRequestAdmission } from "../agent/worker-request-admission.ts";
 import { themeStore } from "../store/themes.ts";
 import { migrateCustomEndpoints } from "./custom-provider-migration.ts";
+import { migrateLegacyDictation } from "./dictation-migration.ts";
 import { migrateDeviceLocalData } from "../store/local-migration.ts";
 import { deviceStore } from "../store/device.ts";
 
@@ -31,6 +32,8 @@ migratePromptSwitches();
 // Custom endpoints (custom-endpoints wave): the legacy sections become
 // customProviders entries before anything resolves a model.
 migrateCustomEndpoints();
+// Dictation (upstream 0.9 merge): the fork's "local" engine becomes "custom".
+migrateLegacyDictation();
 
 /** The plain file-system adapters. The graph store is this device's raw
  *  ledger adapter behind the derived effective view (multi-device, ADR 0003). */

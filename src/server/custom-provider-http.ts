@@ -133,7 +133,8 @@ async function redetectOne(id: string): Promise<void> {
 	const now = snapshot(id, apiKey);
 	if (before.etag !== now.etag || JSON.stringify(before.auth) !== JSON.stringify(now.auth)) return;
 	const models = mergeManualModels(found.models, cp.manualModels ?? []);
-	if (models.length > 10_000) return;
+	// An endpoint that now lists nothing keeps its stored models (Save refuses it too).
+	if (!models.length || models.length > 10_000) return;
 	const overrides = sanitizeCustomModelOverrides(cp.overrides, models.map((m) => m.id));
 	if (JSON.stringify(models) === JSON.stringify(cp.models ?? []) && JSON.stringify(overrides) === JSON.stringify(cp.overrides ?? {})) return;
 	commit(id, { ...cp, models, overrides });
@@ -254,6 +255,8 @@ async function connect(raw: Record<string, unknown>, id: string, name: string | 
 	if (before.etag !== now.etag || JSON.stringify(before.auth) !== JSON.stringify(now.auth)) return stale();
 	const discovered = found.ok ? found.models : !changedTarget ? before.cp?.models ?? [] : [];
 	const models = mergeManualModels(discovered, manualModels);
+	// An endpoint with nothing to run is not a connection.
+	if (!models.length) return failure("No models found at this endpoint. If it has no /models list, add model IDs manually.", 502);
 	if (models.length > 10_000) return failure("Model list exceeds 10000 entries");
 	const overrides = sanitizeCustomModelOverrides(!changedTarget ? before.cp?.overrides : undefined, models.map((m) => m.id));
 	const bindingId = randomBytes(16).toString("hex");

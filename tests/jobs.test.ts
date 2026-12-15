@@ -498,6 +498,34 @@ function researchCallingTeacher(): PiEngine {
 }
 
 describe("dispatch (async protocol §2)", () => {
+	it("visual dispatch saves normalized job input without changing the tool call in history", async () => {
+		const chat = chatStore.createChat("Test: blank visual image dispatch");
+		trackChat(chat.id);
+		chatStore.saveSettings(chat.id, { model: { provider: "openrouter", id: "z-ai/glm-5.3-flash" } });
+		const args = { brief: "Draw a triangle.", image: "" };
+		const engine = fauxEngine([
+			fauxAssistantMessage([fauxToolCall("visual", args, { id: "call-visual" })], { stopReason: "toolUse" }),
+			fauxAssistantMessage([fauxText("Here is the next step.")]),
+		]);
+		const spawned: unknown[] = [];
+		const tools = createTeacherTools({ chatId: chat.id, chatStore, jobStore, spawn: (job, input) => {
+			trackJob(job.id);
+			assert.deepEqual(jobStore.getJob(job.id)?.input, { brief: args.brief });
+			spawned.push(input);
+		} });
+		const agent: Parameters<typeof handleChatRequest>[1] = (opts) =>
+			createTeacherAgent(undefined, { engine, tools, messages: opts.messages });
+
+		await drainTurn(post(chat.id, { type: "text", text: "teach me geometry" }), agent);
+
+		assert.deepEqual(spawned, [{ brief: args.brief }]);
+		const call = chatStore.getChat(chat.id)!.messages.flatMap((message) =>
+			message.role === "assistant" ? message.content : [],
+		).find((part) => part.type === "toolCall" && part.id === "call-visual");
+		assert.ok(call?.type === "toolCall");
+		assert.deepEqual(call.arguments, { brief: "Draw a triangle.", image: "" });
+	});
+
 	it("the research call resolves immediately with an ack; the turn continues and the runner steers", async () => {
 		const chat = chatStore.createChat("Test: research dispatch");
 		trackChat(chat.id);
@@ -588,21 +616,6 @@ function searchTurns(count: number): AssistantMessage[] {
 	);
 }
 
-/** The forced final turn's scripted reply, recording the tool choice its
- *  model call was sent with. */
-function finalTurn(content: Parameters<typeof fauxAssistantMessage>[0]): {
-	step: FauxResponseStep;
-	toolChoices: unknown[];
-} {
-	const toolChoices: unknown[] = [];
-	const hasToolCall = Array.isArray(content) && content.some((c) => c.type === "toolCall");
-	const factory = (_context: unknown, options: { toolChoice?: unknown } | undefined) => {
-		toolChoices.push(options?.toolChoice);
-		return fauxAssistantMessage(content, hasToolCall ? { stopReason: "toolUse" } : undefined);
-	};
-	return { step: factory as unknown as FauxResponseStep, toolChoices };
-}
-
 /** A recording stub provider (search port wave, 2026-09-20): the runner's
  *  injected search seam — no network, queries captured for assertions. */
 function stubSearch(): SearchProvider & { queries: string[] } {
@@ -654,87 +667,32 @@ describe("research runner (async protocol §3)", () => {
 		assert.deepEqual(search.queries, ["sigma.js latest version (5)"]);
 	});
 
-	it("a researcher that spends its whole turn budget on tool calls gets a forced final turn and still delivers", async () => {
-		const chat = chatStore.createChat("Test: turn budget exhausted");
-		trackChat(chat.id);
-		chatStore.saveMessages(chat.id, nativeToolMessages("which sigma version?", "research", "call-cap1", RESEARCH_INPUT));
-
-		const job = jobStore.createJob({ kind: "research", chatId: chat.id, toolCallId: "call-cap1" });
-		trackJob(job.id);
-
-		const delivery = fakeDeliver();
-		const runner = createJobRunner({ chatStore, jobStore, deliver: delivery.deliver, searchProvider: () => stubSearch() });
-		// 12 tool-call turns hit maxTurns; the 13th call is the forced final turn.
-		const final = finalTurn([fauxText(BRIEF)]);
-		researchModelOverride.current = fauxEngine([...searchTurns(12), final.step]);
-		try {
-			await runner.runJob(job.id);
-		} finally {
-			researchModelOverride.current = undefined;
-		}
-
-		const done = jobStore.getJob(job.id)!;
-		assert.equal(done.status, "done");
-		assert.equal((done.result as ResearchResult).brief, BRIEF);
-		assert.equal(done.usage?.steps, 13, "the forced final turn is billed like any step");
-		assert.deepEqual(final.toolChoices, ["none"], "the forced final turn forbids tool calls");
-	});
-
-	it("narration beside the capped turn's tool call is not the brief — the forced final turn still runs", async () => {
-		const chat = chatStore.createChat("Test: narration at the turn cap");
-		trackChat(chat.id);
-		chatStore.saveMessages(chat.id, nativeToolMessages("which sigma version?", "research", "call-cap2", RESEARCH_INPUT));
-
-		const job = jobStore.createJob({ kind: "research", chatId: chat.id, toolCallId: "call-cap2" });
-		trackJob(job.id);
-
-		const delivery = fakeDeliver();
-		const runner = createJobRunner({ chatStore, jobStore, deliver: delivery.deliver, searchProvider: () => stubSearch() });
-		// The 12th turn carries working narration AND a tool call (the
-		// 2026-10-25 Muon job shipped exactly this narration as its brief).
-		const final = finalTurn([fauxText(BRIEF)]);
+	it("research beyond twelve tool turns delivers one final brief and accounts for every turn", async () => {
+		const chat = chatStore.createChat("Test: uncapped research"); trackChat(chat.id);
+		const toolCallId = "call-uncapped-research";
+		chatStore.saveMessages(chat.id, nativeToolMessages("which version?", "research", toolCallId, RESEARCH_INPUT));
+		const job = jobStore.createJob({ kind: "research", chatId: chat.id, toolCallId }); trackJob(job.id);
+		const delivery = fakeDeliver(), search = stubSearch();
+		const runner = createJobRunner({ chatStore, jobStore, deliver: delivery.deliver, searchProvider: () => search });
 		researchModelOverride.current = fauxEngine([
-			...searchTurns(11),
-			fauxAssistantMessage(
-				[fauxText("This is a rich set of materials. Next, I'll grab the appendix."), fauxToolCall("web_search", { query: "sigma 11" }, { id: "ws11" })],
-				{ stopReason: "toolUse" },
-			),
-			final.step,
+			...Array.from({ length: 15 }, (_, index) => fauxAssistantMessage([
+				fauxText("Progress, not the final brief."),
+				fauxToolCall("web_search", { query: `source ${index}` }, { id: `search_${index}` }),
+			], { stopReason: "toolUse" })),
+			fauxAssistantMessage(BRIEF),
 		]);
-		try {
-			await runner.runJob(job.id);
-		} finally {
-			researchModelOverride.current = undefined;
-		}
-
+		try { await runner.runJob(job.id); }
+		finally { researchModelOverride.current = undefined; }
 		const done = jobStore.getJob(job.id)!;
-		assert.equal(done.status, "done");
+		assert.equal(done.status, "done"); assert.equal(done.error, undefined);
 		assert.equal((done.result as ResearchResult).brief, BRIEF);
-		assert.deepEqual(final.toolChoices, ["none"]);
+		assert.ok((done.result as ResearchResult).sources.some(source => source.url === "https://www.sigmajs.org/docs"));
+		assert.equal(done.usage?.steps, 16); assert.equal(done.usage?.calls?.length, 16);
+		assert.equal(search.queries.length, 15);
+		assert.equal(delivery.steers.length, 1);
+		assert.ok(delivery.steers[0]!.content.includes(BRIEF));
 	});
 
-	it("a forced final turn that still calls a tool fails the job instead of shipping its narration", async () => {
-		const chat = chatStore.createChat("Test: final turn ignores tool_choice");
-		trackChat(chat.id);
-		chatStore.saveMessages(chat.id, nativeToolMessages("which sigma version?", "research", "call-cap3", RESEARCH_INPUT));
-
-		const job = jobStore.createJob({ kind: "research", chatId: chat.id, toolCallId: "call-cap3" });
-		trackJob(job.id);
-
-		const delivery = fakeDeliver();
-		const runner = createJobRunner({ chatStore, jobStore, deliver: delivery.deliver, searchProvider: () => stubSearch() });
-		const final = finalTurn([fauxText("One more search first."), fauxToolCall("web_search", { query: "sigma 12" }, { id: "ws12" })]);
-		researchModelOverride.current = fauxEngine([...searchTurns(12), final.step]);
-		try {
-			await runner.runJob(job.id);
-		} finally {
-			researchModelOverride.current = undefined;
-		}
-
-		const done = jobStore.getJob(job.id)!;
-		assert.equal(done.status, "error");
-		assert.match((done.result as ResearchResult).brief, /^Research failed: the researcher produced no brief/);
-	});
 
 	it("narration before the brief's ## Summary heading is trimmed", async () => {
 		const chat = chatStore.createChat("Test: brief preamble");
@@ -1590,8 +1548,8 @@ describe("prompt composition", () => {
 		const prober = composeInstructions("prober");
 		assert.ok(!prober.includes("There is no rush"), "the old no-rush framing is retired");
 		assert.ok(
-			prober.includes("every wasted question is resolution the final map doesn't get"),
-			"the efficiency-is-resolution directive is in",
+			prober.includes("for the time and effort they spend answering"),
+			"the probe optimizes evidence for the learner's answering effort",
 		);
 		assert.ok(!prober.includes("Question principles"), "the teach-phase fragment never composes into the prober");
 	});
@@ -1770,9 +1728,9 @@ describe("abort (src/server/jobs.ts abortJob)", () => {
 			// model slots wave: the stamp is the ENGINE's actual model,
 			// provider-qualified — the scripted faux engine here.
 			assert.equal(job.usage!.model, "faux:faux-1");
-			// faux estimates tokens from the prompt/response text — the
-			// pinned fact is that the ONE completed step's spend survived.
-			assert.ok(job.usage!.inputTokens! > 0, "input tokens billed");
+			// This is a fresh faux session; its prompt can be entirely cache writes.
+			assert.ok((job.usage!.inputTokens ?? 0) + (job.usage!.cacheWriteTokens ?? 0) > 0, "the completed step's prompt usage survived");
+			assert.ok(job.usage!.cacheWriteTokens! > 0, "cache writes survived");
 			assert.ok(job.usage!.outputTokens! > 0, "output tokens billed");
 		} finally {
 			researchModelOverride.current = undefined;

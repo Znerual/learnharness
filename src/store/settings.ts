@@ -32,6 +32,7 @@ import {
 } from "../core/settings.ts";
 import type { SettingsStore } from "../core/ports.ts";
 import { readPromptSwitches, writePromptSwitches } from "./prompt-switches.ts";
+import { isDictationEngineId } from "../core/dictation.ts";
 import { writeFileAtomicSync } from "./atomic-write.ts";
 import { parseFileAccessSettings, type FileAccessSettingsResult } from "../core/file-access.ts";
 
@@ -88,14 +89,34 @@ export function readFileAccessSettings(): FileAccessSettingsResult {
 	catch { return { ok: false, error: FILE_ACCESS_ERROR }; }
 }
 
+/** Validate the unsanitized routing choice: a genuinely absent engine is
+ * eligible for the legacy Deepgram default; a malformed explicit choice
+ * must never be silently converted to that default. */
+function dictationRoutingValid(raw: unknown): boolean {
+	if (!raw || typeof raw !== "object" || Array.isArray(raw)) return false;
+	const dictation = (raw as Record<string, unknown>).dictation;
+	if (dictation === undefined) return true;
+	if (!dictation || typeof dictation !== "object" || Array.isArray(dictation)) return false;
+	const engine = (dictation as Record<string, unknown>).engine;
+	return engine === undefined || isDictationEngineId(engine);
+}
+
+/** One snapshot with the synced prompt switches overlaid as agent.prompts
+ *  (settings null when neither exists: first boot). Keeps the ordinary
+ *  settings API's sanitized defaults, and reports whether the raw engine
+ *  choice can safely determine audio routing (upstream 0.9). */
+export function readSettingsSnapshot(): { settings: UserSettings | null; dictationRoutingValid: boolean } {
+	const snapshot = readStoredSnapshot();
+	const switches = readPromptSwitches();
+	if (!switches) return snapshot;
+	const base = snapshot.settings ?? { version: CURRENT_SETTINGS_VERSION };
+	return { ...snapshot, settings: { ...base, agent: { ...base.agent, prompts: switches } } };
+}
+
 /** The record with the synced prompt switches overlaid as agent.prompts,
  *  or null when neither exists (first boot). */
 export function readSettings(): UserSettings | null {
-	const record = readStoredSettings();
-	const switches = readPromptSwitches();
-	if (!switches) return record;
-	const base = record ?? { version: CURRENT_SETTINGS_VERSION };
-	return { ...base, agent: { ...base.agent, prompts: switches } };
+	return readSettingsSnapshot().settings;
 }
 
 /** Persist the record (sanitized), routing agent.prompts to the synced
@@ -135,20 +156,26 @@ export function migratePromptSwitches(): void {
 /** settings.json as stored (no switch overlay), or null when absent/corrupt.
  *  Runs the migration chain on every read — cheap: a no-op when current. */
 function readStoredSettings(): UserSettings | null {
+	return readStoredSnapshot().settings;
+}
+
+/** settings.json as stored (no switch overlay) and whether its dictation
+ *  routing is valid. */
+function readStoredSnapshot(): { settings: UserSettings | null; dictationRoutingValid: boolean } {
 	let raw: string;
 	try {
 		raw = fs.readFileSync(SETTINGS_FILE, "utf-8");
-	} catch {
-		return null; // no settings.json yet — first boot, all factory defaults
+	} catch (error) {
+		return { settings: null, dictationRoutingValid: (error as NodeJS.ErrnoException).code === "ENOENT" && settingsAreAbsent() };
 	}
 	let parsed: unknown;
 	try {
 		parsed = JSON.parse(raw);
 	} catch {
-		return null; // corrupt → first-boot semantics (all factory defaults)
+		return { settings: null, dictationRoutingValid: false };
 	}
 	const record = sanitizeUserSettings(parsed);
-	if (!record) return null;
+	if (!record) return { settings: null, dictationRoutingValid: false };
 	if (!fileAccessFromRecord(parsed).ok) {
 		// Unrelated section writes carry this safe placeholder, not a dropped
 		// malformed policy that would silently restore unrestricted reads.
@@ -157,7 +184,7 @@ function readStoredSettings(): UserSettings | null {
 	// Version chain (empty today): a future v2 migration slots in here —
 	// `if (record.version > CURRENT_SETTINGS_VERSION) …`. Unknown NEWER
 	// versions pass through untouched (the sanitizer preserved unknowns).
-	return record;
+	return { settings: record, dictationRoutingValid: dictationRoutingValid(parsed) };
 }
 
 /** Writes settings.json WITHOUT agent.prompts (those live in switches.json). */

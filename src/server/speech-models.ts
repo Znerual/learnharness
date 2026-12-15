@@ -14,7 +14,7 @@
  * not an on-device one: the section stays hidden.
  */
 
-import { LOCAL_STT_KEY_ID, resolveDictation } from "../core/dictation.ts";
+import { customSttKey } from "./custom-stt-key.ts";
 import { resolveSpeech, SPEECH_KEY_ID, type NpuSpeechStatus, type OnDeviceModel, type SpeechBenchmarkResult } from "../core/speech.ts";
 import { settingsStore } from "../store/settings.ts";
 import { keyValue } from "./keys.ts";
@@ -29,8 +29,8 @@ function server(): { url: string; key: string | undefined } | null {
 	const settings = settingsStore.readSettings();
 	const speech = resolveSpeech(settings?.speech);
 	if (speech.url) return { url: speech.url, key: keyValue(SPEECH_KEY_ID) };
-	const dictation = resolveDictation(settings?.dictation);
-	if (dictation.localUrl) return { url: dictation.localUrl, key: keyValue(LOCAL_STT_KEY_ID) };
+	const dictationUrl = settings?.dictation?.customBaseUrl;
+	if (dictationUrl) return { url: dictationUrl, key: customSttKey(dictationUrl) };
 	return null;
 }
 

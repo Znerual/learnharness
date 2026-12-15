@@ -1,6 +1,7 @@
 # Local dictation and read-aloud
 
-Besides Deepgram, dictation can use a **local engine**, and replies can be **read aloud**.
+Besides Deepgram, OpenAI, Groq and the on-device Parakeet model, dictation can use a
+**custom transcription server**, and replies can be **read aloud**.
 Both can talk to a speech server you run yourself through the OpenAI audio API. Read-aloud
 can instead use the **built-in voice engine** (OmniVoice on this computer, below), which the
 desktop app downloads on request. (The Android app ships its own on-device server and fills
@@ -10,11 +11,14 @@ these settings in by itself.)
 
 Both settings take a base URL that ends where the OpenAI paths begin, for example
 `http://localhost:8000/v1`, and an optional key sent as `Authorization: Bearer <key>`
-(stored in `auth.json` as `LH_STT_KEY` and `LH_TTS_KEY`).
+(stored in `auth.json`: dictation's as `LH_CUSTOM_STT_AUTH`, bound to the URL, so a changed URL
+asks for the key again; read-aloud's as `LH_TTS_KEY`). Builds before 0.9.1001 called the
+dictation engine "Local" and stored its key as `LH_STT_KEY`; the app moves both to the custom
+engine when it starts.
 
 | Feature | Request | Expected answer |
 |---|---|---|
-| Dictation (engine "Local") | `POST <url>/audio/transcriptions`, multipart: `file` (16 kHz mono WAV of the whole recording), `model` (the Model setting, default `whisper-1`), `response_format=json` | `{"text": "…"}` |
+| Dictation (engine "Custom transcription server") | `POST <url>/audio/transcriptions`, multipart: `file` (16 kHz mono WAV of the whole recording), `model` (the Model setting), `response_format=json`, `language` (when a language hint is set) | `{"text": "…"}` |
 | Read-aloud | `POST <url>/audio/speech`, JSON: `{"model": "tts-1", "input": "…", "voice": "<Voice setting>", "response_format": "mp3", "speed": …, "language": "en" \| "de"}` (`voice` only when set; servers with one language ignore `language`) | audio bytes (any type the browser plays) |
 | Read-aloud voice list (optional) | `GET <url>/audio/voices` | `{"voices": ["af_heart", …]}` (strings or `{id, language?}` objects); without it, type the voice name |
 | Add a voice clip (optional) | `POST <url>/audio/voices`, multipart: `name`, `transcript` (the words spoken), `audio` (3–10 s WAV or MP3) | 201 `{"id": "clip-…", "name": "…"}`; 409 `{"error": {"code": "voice_exists"}}` |
@@ -59,9 +63,10 @@ offered there.
 ## Setting it up
 
 1. Start your server and note its base URL (including `/v1`).
-2. **Settings → Providers → Dictation**: choose the engine **Local**, enter the URL, and
-   the model if your server needs one. Add the key under that row if the server wants one.
-3. **Settings → Providers → Read aloud**: choose the voice engine **Speech server**, enter the
+2. **Settings → Dictation**: choose the engine **Custom transcription server**, enter the URL
+   and the model, then the key if the server wants one. In the Android app the same engine is
+   called **On this phone** and points at the app's own speech server.
+3. **Settings → Read aloud**: choose the voice engine **Speech server**, enter the
    URL, pick a voice, and add the key if needed (or choose **On this computer** and download
    it). The speaker button on each reply then reads it; the toggle beside the microphone reads
    every new reply.

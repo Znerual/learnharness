@@ -36,7 +36,7 @@ For the separate external CLI provider, see [Claude Code](claude-code.md).
    pickers show "on" — or never send thinking parameters.
 7. Click **Connect**, then choose models for Strong, Cheap, and Vision.
 
-A key is bound to the canonical endpoint URL and authentication mode. Changing the URL requires a new effective key or explicit consent to reuse it; it is never silently forwarded. Clearing authentication selects Keyless. Use this editor—not generic key management—to change custom credentials.
+A key is bound to the canonical endpoint URL and authentication mode. Changing the URL requires a new effective key or explicit consent to reuse it; it is never silently forwarded. Clearing the API key input keeps API key mode selected: leave it blank to keep the authorized effective key, or explicitly select Keyless to connect without a key. Use this editor—not generic key management—to change custom credentials.
 
 Connect requests `GET <base>/models` and, for a base URL ending in `/v1`, LM Studio's
 `<root>/api/v0/models` (context lengths, vision, embedding models — those are left out).

@@ -205,6 +205,10 @@ export const PLUGINS_DIR = path.join(/* turbopackIgnore: true */ LOCAL_ROOT, "pl
  *  presents it as agent.prompts (src/store/prompt-switches.ts). */
 export const PROMPT_SWITCHES_FILE = path.join(/* turbopackIgnore: true */ PROMPTS_OVERRIDE_DIR, "switches.json");
 
+/** Explicitly downloaded speech models; never packaged with the app. Device-local
+ *  (multi-device, ADR 0002): hundreds of MB that each device downloads itself. */
+export const DICTATION_MODELS_DIR = path.join(/* turbopackIgnore: true */ LOCAL_ROOT, "dictation", "models");
+
 /**
  * THE AUTH/KEY STORE (auth-keys wave, 2026-09-19): BYOK provider keys in a
  * flat {VAR: value} JSON map — the SAME file the Electron app has always

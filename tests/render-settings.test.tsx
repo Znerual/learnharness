@@ -6,12 +6,15 @@
  * fire), so the SSR state IS the loading state — asserted as such.
  * Same tsx classic-JSX shim as render-sidebar.test.tsx.
  */
-import React from "react";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
 (globalThis as Record<string, unknown>).React = React;
 
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseHTML } from "linkedom";
+import { installModalDom } from "./modal-dom.ts";
+import { dropdownMenu } from "./helpers/dropdown.ts";
 import { renderToStaticMarkup as renderStatic } from "react-dom/server";
 import { InteractionLayersProvider } from "../components/interaction-layers.tsx";
 import { TOGGLE_TOOLS, AgentSection } from "../components/settings/agent-section.tsx";
@@ -137,7 +140,7 @@ describe("the shared settings dropdown trigger", () => {
 describe("Providers settings-label typography", () => {
 	it("Language uses the standard sans SettingsRow label without changing its mono trigger", () => {
 		const html = renderToStaticMarkup(<DictationLanguageSetting />);
-		assert.ok(html.includes('<span class="block font-prose text-(length:--lh-prose-size)">Language</span>'));
+		assert.ok(html.includes('<span class="block font-prose text-(length:--lh-prose-size)">Dictation language</span>'));
 		assert.ok(tagOf(html, "dictation-language").includes("font-ui text-xs"));
 	});
 
@@ -242,12 +245,12 @@ describe("AgentSection (thin SSR)", () => {
 		// hint rides (the search-row hint discipline).
 		const html = renderToStaticMarkup(<AgentSection agent={undefined} models={undefined} graph={undefined} onSectionChange={() => true} onModelsChange={() => {}} />);
 		const toolsGroup = html.split('data-testid="group-tools"')[1] ?? "";
-		const rows = [...toolsGroup.matchAll(/data-testid="(graph-tools-row|tool-row-\w+)"/g)].map((m) => m[1]);
+		const rows = [...toolsGroup.matchAll(/data-testid="(graph-tools-row|session-tools-row|quiz-mechanics-row|tool-row-\w+)"/g)].map((m) => m[1]);
 		assert.equal(rows[0], "graph-tools-row", "graph tools is the FIRST row of the Tools group");
 		// (the apostrophe in "sessions'" HTML-escapes — match up to it)
 		assert.ok(html.includes("Lets the tutor consult your knowledge map between sessions"), "the describing hint");
 		assert.ok((html.split('data-testid="graph-tools-row"')[1] ?? "").includes('aria-checked="true"'), "absent = on");
-		const rowHtml = html.split('data-testid="graph-tools-row"')[1]?.split('data-testid="tool-row-')[0] ?? "";
+		const rowHtml = html.split('data-testid="graph-tools-row"')[1]?.split('data-testid="session-tools-row"')[0] ?? "";
 		assert.ok(!rowHtml.includes("opacity-40"), "lit while the graph is on (the search row may dim — no keys in SSR)");
 	});
 
@@ -255,7 +258,7 @@ describe("AgentSection (thin SSR)", () => {
 		const html = renderToStaticMarkup(
 			<AgentSection agent={undefined} models={undefined} graph={{ enabled: false }} onSectionChange={() => true} onModelsChange={() => {}} />,
 		);
-		const row = html.split('data-testid="graph-tools-row"')[1]?.split('data-testid="tool-row-')[0] ?? "";
+		const row = html.split('data-testid="graph-tools-row"')[1]?.split('data-testid="session-tools-row"')[0] ?? "";
 		assert.ok(row.includes("opacity-40"), "row dims when the graph is off");
 		assert.ok(row.includes("Graph is disabled"), "the reason hint replaces the description");
 		assert.ok(row.includes("disabled"), "toggle untouchable while the graph is off");
@@ -269,7 +272,7 @@ describe("AgentSection (thin SSR)", () => {
 		assert.ok(row.includes('aria-checked="false"'), "stored-off renders off");
 	});
 
-	it("renders the owner's FINAL tool list — research, demo, visual, pdf", () => {
+	it("renders the four job-tool rows", () => {
 		assert.deepEqual([...TOGGLE_TOOLS], ["research", "demo", "visual", "pdf"]);
 		const html = renderToStaticMarkup(<AgentSection agent={undefined} models={undefined} graph={undefined} onSectionChange={() => true} onModelsChange={() => {}} />);
 		for (const id of TOGGLE_TOOLS) assert.ok(html.includes(`data-testid="tool-row-${id}"`), id);
@@ -279,6 +282,26 @@ describe("AgentSection (thin SSR)", () => {
 		const html = renderToStaticMarkup(<AgentSection agent={undefined} models={undefined} graph={undefined} onSectionChange={() => true} onModelsChange={() => {}} />);
 		for (const id of TOGGLE_TOOLS) {
 			assert.ok(tagOf(html, `toggle-tool-${id}`).includes('aria-checked="true"'), `${id} defaults on`);
+		}
+	});
+
+	it("shows one Session tools switch between Graph tools and Quizzing with the hint and stored state", () => {
+		for (const value of [undefined, false]) {
+			const { document } = parseHTML(renderToStaticMarkup(<AgentSection agent={value === undefined ? undefined : { tools: { query_sessions: value } }}
+				models={undefined} graph={{ enabled: false }} onSectionChange={() => true} onModelsChange={() => {}} />));
+			const rows = document.querySelectorAll('[data-testid="group-tools"] [data-testid="session-tools-row"]');
+			assert.equal(rows.length, 1);
+			const row = rows[0]!;
+			assert.equal(row.previousElementSibling?.getAttribute("data-testid"), "graph-tools-row");
+			assert.equal(row.nextElementSibling?.getAttribute("data-testid"), "quiz-mechanics-row");
+			assert.equal(row.firstElementChild?.firstElementChild?.textContent, "Session tools");
+			const switches = row.querySelectorAll('[role="switch"]');
+			assert.equal(switches.length, 1);
+			assert.equal(switches[0]!.getAttribute("aria-label"), "Session tools");
+			assert.equal(switches[0]!.getAttribute("aria-checked"), String(value ?? true));
+			assert.equal(switches[0]!.hasAttribute("disabled"), false, "session tools remain available while graph tools are disabled");
+			assert.ok(!document.querySelector('[data-testid="tool-row-grep_sessions"]'));
+			assert.equal(row.firstElementChild?.lastElementChild?.textContent, "Lets the main session agent search and query saved learning sessions.");
 		}
 	});
 
@@ -390,6 +413,54 @@ function renderAppearance(appearance: AppearanceSettings | undefined, customs: T
 	);
 }
 
+/** Mounts the section in a scratch DOM, opens both System theme menus and returns their
+ *  option values plus the Light menu's checked value. Restores every global it sets. */
+async function systemThemeMenus(appearance: AppearanceSettings, customs: Theme[]) {
+	const dom = parseHTML("<html><body></body></html>");
+	const globals = { window: dom.window, document: dom.document, Element: dom.window.Element, HTMLElement: dom.window.HTMLElement, IS_REACT_ACT_ENVIRONMENT: true };
+	const saved = new Map(Object.keys(globals).map((key) => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
+	const originalFetch = globalThis.fetch;
+	Object.assign(globalThis, globals);
+	const restoreModal = installModalDom(dom);
+	// The catalog read fails, so the section keeps the themes the provider was seeded with.
+	globalThis.fetch = async () => new Response(null, { status: 404 });
+	const host = dom.document.createElement("div");
+	dom.document.body.append(host);
+	const root = createRoot(host);
+	try {
+		await act(async () => {
+			root.render(
+				<InteractionLayersProvider>
+					<AppearanceProvider initialAppearance={appearance} initialTheme={resolveTheme(appearance.theme, customs)} initialCustoms={customs}>
+						<AppearanceSection appearance={appearance} onSectionChange={() => {}} />
+					</AppearanceProvider>
+				</InteractionLayersProvider>,
+			);
+		});
+		const read = async (slot: "light" | "dark") => {
+			const trigger = dom.document.querySelector<HTMLElement>(`[data-testid="select-system-${slot}"]`);
+			assert.ok(trigger, `select-system-${slot}`);
+			await act(async () => trigger.click());
+			const options = [...dropdownMenu(trigger).querySelectorAll('[role="menuitemradio"]')];
+			const values = options.map((option) => option.getAttribute("value"));
+			const selected = options.filter((option) => option.getAttribute("aria-checked") === "true").map((option) => option.getAttribute("value"));
+			await act(async () => trigger.click());
+			assert.equal(selected.length, 1, `one checked ${slot} theme`);
+			return { values, selected: selected[0] };
+		};
+		const light = await read("light"), dark = await read("dark");
+		return { light: light.values, dark: dark.values, lightSelected: light.selected };
+	} finally {
+		await act(async () => root.unmount());
+		globalThis.fetch = originalFetch;
+		restoreModal();
+		for (const [key, descriptor] of saved) {
+			if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+			else Reflect.deleteProperty(globalThis, key);
+		}
+	}
+}
+
 describe("AppearanceSection (thin SSR)", () => {
 	it("each preview is outlined in its own theme's border, so a theme matching the page still shows", () => {
 		const html = renderAppearance({ theme: "rose-pine-dawn" });
@@ -422,22 +493,20 @@ describe("AppearanceSection (thin SSR)", () => {
 		assert.match(html, /System · follows your OS/);
 	});
 
-	it("the Light and Dark theme pickers show only under System, filtered by mode", () => {
+	it("the Light and Dark theme pickers show only under System, filtered by mode", async () => {
 		const custom: Theme[] = [
 			{ ...BUILTIN_THEMES.find((t) => t.id === "ivory")!, id: "my-paper", name: "My Paper", builtin: false },
 			{ ...BUILTIN_THEMES[0]!, id: "my-night", name: "My Night", builtin: false },
 		];
 		const html = renderAppearance({ theme: "system" }, custom);
-		const options = (testid: string) => {
-			const start = html.indexOf(`data-testid="${testid}"`);
-			const select = html.slice(start, html.indexOf("</select>", start));
-			return [...select.matchAll(/value="([^"]+)"/g)].map((m) => m[1]);
-		};
+		// The pickers are app menus (ThinSelect, #1408): the options render only once a menu
+		// opens, so read them from a mounted section.
+		const { light, dark, lightSelected } = await systemThemeMenus({ theme: "system" }, custom);
 		const ids = (mode: string) => BUILTIN_THEMES.filter((t) => t.mode === mode).map((t) => t.id);
-		assert.deepEqual(options("select-system-light"), [...ids("light"), "my-paper"]);
-		assert.deepEqual(options("select-system-dark"), [...ids("dark"), "my-night"]);
+		assert.deepEqual(light, [...ids("light"), "my-paper"]);
+		assert.deepEqual(dark, [...ids("dark"), "my-night"]);
 		assert.ok(tagOf(html, "row-system-light") && html.includes("Light theme") && html.includes("Dark theme"));
-		assert.match(html, /<option value="light" selected=""/, "factory light slot = Light");
+		assert.equal(lightSelected, "light", "factory light slot = Light");
 		for (const theme of ["default", "catppuccin-latte", undefined]) {
 			const other = renderAppearance(theme ? { theme } : { theme: "default" });
 			assert.ok(!other.includes("select-system-light") && !other.includes("group-system-themes"), String(theme));

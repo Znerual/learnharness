@@ -68,6 +68,7 @@ function hostFixture(t: TestContext) {
 test("withStopped stops a running plugin, runs the change, restarts it and bumps dataGeneration", async t => {
 	const { host, history, dataDir } = hostFixture(t);
 	await host.initialize();
+	await host.setCommunityEnabled(true); // community plugins start off (upstream 0.9)
 	await host.setEnabled("notes", true);
 	assert.equal(await host.call("notes", "read", undefined), "none");
 	fs.mkdirSync(dataDir, { recursive: true });
@@ -103,6 +104,7 @@ test("ctx.localDataDirectory is a per-plugin folder outside the synced data", as
 		const fs = require("node:fs"), path = require("node:path");
 		exports.activate = ctx => { ctx.handle("dirs", () => ({ data: ctx.dataDirectory, local: ctx.localDataDirectory, exists: fs.statSync(ctx.localDataDirectory).isDirectory() })); };`);
 	await host.initialize();
+	await host.setCommunityEnabled(true); // community plugins start off (upstream 0.9)
 	await host.setEnabled("notes", true);
 	const dirs = await host.call("notes", "dirs", undefined) as { data: string; local: string; exists: boolean };
 	assert.equal(dirs.local, path.join(root, "plugin-local", "notes"));

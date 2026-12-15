@@ -21,15 +21,16 @@ import type {
 	BackgroundModelRole,
 	CompactionSettings,
 	CustomModelOverride,
+	DisclosureKind,
 	GeneralSettings,
 	GraphSettings,
 	ModelsSettings,
 	ModelSlot,
 	RoleModelOverride,
 } from "../core/settings.ts";
-import { BACKGROUND_MODEL_ROLES, CACHE_RETENTIONS, COMPACTION_THRESHOLD_FLOOR, CUSTOM_MODEL_PIN_FLOOR, EXTRACTION_CHUNK_TOKENS_FLOOR, MODEL_SLOTS, normalizeBaseUrl } from "../core/settings.ts";
+import { BACKGROUND_MODEL_ROLES, CACHE_RETENTIONS, COMPACTION_THRESHOLD_FLOOR, CUSTOM_MODEL_PIN_FLOOR, DISCLOSURE_KINDS, EXTRACTION_CHUNK_TOKENS_FLOOR, isTranscriptMaxWidth, MODEL_SLOTS, TRANSCRIPT_WIDTH_MAX_REM, TRANSCRIPT_WIDTH_MIN_REM, normalizeBaseUrl, sanitizeDictationSettings, type DictationSettings } from "../core/settings.ts";
 import { WRITABLE_TOOL_KEYS } from "../core/pending.ts";
-import { DICTATION_ENGINES, isDictationLanguage, type DictationSettings } from "../core/dictation.ts";
+import { isDictationEngineId, isDictationLanguage, isGroqDictationModel } from "../core/dictation.ts";
 import { SPEECH_ENGINES, SPEECH_LANGUAGES, SPEECH_SPEED_MAX, SPEECH_SPEED_MIN, isSpeechEngineChoice, isSpeechLanguage, isSpeechSpeed, type SpeechSettings } from "../core/speech.ts";
 import { isSearchEngineId, SEARCH_ENGINES } from "../core/search.ts";
 import { parseFileAccessSettings } from "../core/file-access.ts";
@@ -104,6 +105,11 @@ export function parseClaudeCodeSettingsBody(body: unknown): SettingsBodyResult<{
 	if (raw.enabled === undefined) return { ok: true, settings: {} };
 	if (typeof raw.enabled !== "boolean") return { ok: false, error: "enabled must be a boolean" };
 	return { ok: true, settings: { enabled: raw.enabled } };
+}
+
+/** antigravity: explicit app-wide opt-in. Empty section resets to off. */
+export function parseAntigravitySettingsBody(body: unknown): SettingsBodyResult<{ enabled?: boolean }> {
+	return parseClaudeCodeSettingsBody(body);
 }
 
 /** agent.models: only the six known background roles; each override's
@@ -181,10 +187,9 @@ export function parseAgentSettingsBody(body: unknown): SettingsBodyResult<AgentS
 	if (tools.map) {
 		// Unknown tool keys are rejected at WRITE time (user decision
 		// 2026-09-19): the delta is inert while unread, but once the bridge
-		// honors it a persisted bogus key would drift. The writable set is
-		// the job tools + the quizzing-mechanics switch (explain, owner
-		// 2026-09-27). The read-side sanitizer stays lenient for
-		// forward-compat.
+		// honors it a persisted bogus key would drift. Accept the job tool,
+		// quizzing-mechanics and session-query switches. The read-side
+		// sanitizer stays lenient for forward compatibility.
 		const supported = WRITABLE_TOOL_KEYS as readonly string[];
 		for (const key of Object.keys(tools.map)) {
 			if (!supported.includes(key)) {
@@ -239,7 +244,8 @@ function parseHexOrNull(value: unknown, field: string): { color?: string | null;
 }
 
 /** appearance: { theme?, systemThemes?, background?, colors?, fontFamily?,
- *  proseFontSize?, codeLigatures?, sessionNameSerif?, mdRendering? } —
+ *  proseFontSize?, codeLigatures?, sessionNameSerif?, compactSessionList?, mdRendering?,
+ *  expandByDefault? } —
  *  `theme` is shape-checked here (slug); whether it EXISTS is the route's check. */
 export function parseAppearanceSettingsBody(body: unknown): SettingsBodyResult<AppearanceSettings> {
 	const raw = asRecord(body);
@@ -310,6 +316,27 @@ export function parseAppearanceSettingsBody(body: unknown): SettingsBodyResult<A
 		}
 		settings.sessionNameSerif = raw.sessionNameSerif;
 	}
+	if (raw.compactSessionList !== undefined) {
+		if (typeof raw.compactSessionList !== "boolean") {
+			return { ok: false, error: "compactSessionList must be a boolean" };
+		}
+		settings.compactSessionList = raw.compactSessionList;
+	}
+	if (raw.transcriptMaxWidth !== undefined) {
+		if (!isTranscriptMaxWidth(raw.transcriptMaxWidth)) {
+			return {
+				ok: false,
+				error: `transcriptMaxWidth must be an even integer between ${TRANSCRIPT_WIDTH_MIN_REM} and ${TRANSCRIPT_WIDTH_MAX_REM} (rem); omit it for Full`,
+			};
+		}
+		settings.transcriptMaxWidth = raw.transcriptMaxWidth;
+	}
+	if (raw.adaptiveQuestions !== undefined) {
+		if (typeof raw.adaptiveQuestions !== "boolean") {
+			return { ok: false, error: "adaptiveQuestions must be a boolean" };
+		}
+		settings.adaptiveQuestions = raw.adaptiveQuestions;
+	}
 	if (raw.mdRendering !== undefined) {
 		const md = asRecord(raw.mdRendering);
 		if (!md) return { ok: false, error: "mdRendering must be an object" };
@@ -336,6 +363,19 @@ export function parseAppearanceSettingsBody(body: unknown): SettingsBodyResult<A
 			rendering.italicColor = parsed.color ?? null;
 		}
 		if (Object.keys(rendering).length) settings.mdRendering = rendering;
+	}
+	if (raw.expandByDefault !== undefined) {
+		const stored = asRecord(raw.expandByDefault);
+		if (!stored) return { ok: false, error: "expandByDefault must be an object" };
+		const expandByDefault: NonNullable<AppearanceSettings["expandByDefault"]> = {};
+		for (const [kind, open] of Object.entries(stored)) {
+			if (!(DISCLOSURE_KINDS as readonly string[]).includes(kind)) {
+				return { ok: false, error: `unknown expandByDefault kind "${kind}" (supported: ${DISCLOSURE_KINDS.join(", ")})` };
+			}
+			if (typeof open !== "boolean") return { ok: false, error: `expandByDefault.${kind} must be a boolean` };
+			expandByDefault[kind as DisclosureKind] = open;
+		}
+		settings.expandByDefault = expandByDefault;
 	}
 	return { ok: true, settings };
 }
@@ -460,37 +500,19 @@ export function parseCompactionSettingsBody(body: unknown): SettingsBodyResult<C
 	return { ok: true, settings };
 }
 
-/** The section→parser map for PUT /api/settings/[section] (the route also
- *  carries the special prompts sub-resource). */
-// ─── dictation (local-STT wave, 2026-10-24) ─────────────────────────────────
+// ─── dictation ───────────────────────────────────────────────────────────────
 
-/** dictation: { engine?, localUrl?, localModel?, language? } — strict.
- *  `language` is Deepgram's (one of Nova-3's codes); the local fields are
- *  the local engine's. */
+/** Dictation preferences replace the whole section, like other settings
+ *  (upstream 0.9's engines; the fork's "local" engine is now "custom"). */
 export function parseDictationSettingsBody(body: unknown): SettingsBodyResult<DictationSettings> {
 	const raw = asRecord(body);
 	if (!raw) return { ok: false, error: "Invalid JSON body" };
-	const settings: DictationSettings = {};
-	if (raw.engine !== undefined) {
-		if (!(DICTATION_ENGINES as readonly unknown[]).includes(raw.engine)) {
-			return { ok: false, error: `engine must be one of ${DICTATION_ENGINES.join(", ")}` };
-		}
-		settings.engine = raw.engine as DictationSettings["engine"];
-	}
-	if (raw.localUrl !== undefined && raw.localUrl !== "") {
-		const url = typeof raw.localUrl === "string" ? normalizeBaseUrl(raw.localUrl) : null;
-		if (!url) return { ok: false, error: "localUrl must be an http(s) URL without query or fragment" };
-		settings.localUrl = url;
-	}
-	if (raw.localModel !== undefined && raw.localModel !== "") {
-		if (typeof raw.localModel !== "string") return { ok: false, error: "localModel must be a string" };
-		settings.localModel = raw.localModel.trim();
-	}
-	if (raw.language !== undefined) {
-		if (!isDictationLanguage(raw.language)) return { ok: false, error: "Unsupported dictation language" };
-		settings.language = raw.language;
-	}
-	return { ok: true, settings };
+	if (raw.language !== undefined && !isDictationLanguage(raw.language)) return { ok: false, error: "Unsupported dictation language" };
+	if (raw.engine !== undefined && !isDictationEngineId(raw.engine)) return { ok: false, error: "Unsupported dictation engine" };
+	if (raw.groqModel !== undefined && !isGroqDictationModel(raw.groqModel)) return { ok: false, error: "Unsupported Groq dictation model" };
+	if (raw.customBaseUrl !== undefined && (typeof raw.customBaseUrl !== "string" || raw.customBaseUrl.length > 2048 || (raw.customBaseUrl.trim() && !normalizeBaseUrl(raw.customBaseUrl)))) return { ok: false, error: "Invalid transcription server base URL" };
+	if (raw.customModel !== undefined && (typeof raw.customModel !== "string" || raw.customModel.length > 256)) return { ok: false, error: "Invalid transcription model name" };
+	return { ok: true, settings: sanitizeDictationSettings(raw) };
 }
 
 // ─── speech (read-aloud wave, 2026-10-24) ───────────────────────────────────
@@ -582,6 +604,7 @@ export const SETTINGS_SECTIONS = {
 	dictation: parseDictationSettingsBody,
 	speech: parseSpeechSettingsBody,
 	claudeCode: parseClaudeCodeSettingsBody,
+	antigravity: parseAntigravitySettingsBody,
 } as const;
 
 export type SettingsSectionName = keyof typeof SETTINGS_SECTIONS;

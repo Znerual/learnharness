@@ -13,11 +13,11 @@ import { AUTH_KEYS, genericProviderKeyGuard, isKnownAuthKey, maskKey, validateKe
 
 describe("the catalog", () => {
 	it("lists the curated app-service keys (provider keys live in the provider table)", () => {
-		// LH_STT_KEY joined with the local dictation engine (2026-10-24);
-		// LH_TTS_KEY with read-aloud (2026-10-24).
+		// LH_TTS_KEY joined with read-aloud (2026-10-24). LH_STT_KEY left with
+		// the local dictation engine (upstream 0.9 merge: its custom engine).
 		assert.deepEqual(
 			AUTH_KEYS.map((k) => k.id),
-			["DEEPGRAM_API_KEY", "LH_STT_KEY", "LH_TTS_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY", "EXA_API_KEY", "FIRECRAWL_API_KEY", "OLLAMA_API_KEY"],
+			["DEEPGRAM_API_KEY", "LH_TTS_KEY", "TAVILY_API_KEY", "BRAVE_API_KEY", "EXA_API_KEY", "FIRECRAWL_API_KEY", "OLLAMA_API_KEY"],
 		);
 		for (const k of AUTH_KEYS) {
 			assert.ok(k.label.length > 0, `${k.id} has a label`);

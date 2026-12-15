@@ -13,6 +13,12 @@ import { dirname, join, relative, sep } from "node:path";
 import { type ActivePlugin, DEFAULT_LIMITS, isSyncablePluginPath, type PluginFileIO, type PluginFilesHost, type PluginFileStat, type PluginRef, type SyncEngine } from "@znerual/learnharness-vault-client";
 
 import { isSyncExcluded, type PluginInfo } from "../../core/plugins.ts";
+
+/** A plugin's API keys (upstream 0.9: `credentials.json` in ctx.dataDirectory) stay on
+ *  the device, like auth.json: the vault never sends or takes them. */
+export function isPluginCredentialFile(rel: string): boolean {
+	return /^credentials\.json$/i.test(rel);
+}
 import type { CorePluginDataLocation } from "../../store/plugin-data-paths.ts";
 import { safePluginDataDirectory } from "../../store/plugin-data-paths.ts";
 import type { PluginSyncDto, PluginSyncHooks } from "./active.ts";
@@ -182,7 +188,7 @@ export function createPluginSync(deps: PluginSyncDeps) {
 				for (const name of names.sort()) {
 					if (name.startsWith(".") || name.endsWith(".tmp")) continue;
 					const rel = prefix ? `${prefix}/${name}` : name;
-					if (isSyncExcluded(rel, exclude) || isSyncExcluded(`${rel}/`, exclude)) continue;
+					if (isSyncExcluded(rel, exclude) || isSyncExcluded(`${rel}/`, exclude) || isPluginCredentialFile(rel)) continue;
 					const full = join(dir, name);
 					const st = lstatSync(full);
 					if (st.isSymbolicLink()) continue;
@@ -233,6 +239,7 @@ export function createPluginSync(deps: PluginSyncDeps) {
 			// The same rule as listPluginFiles: what this device would not send, it does not take.
 			const exclude = (await infoOf(p.id))?.manifest?.sync?.exclude;
 			if (rel.split("/").some((name) => name.startsWith(".") || name.endsWith(".tmp"))) return false;
+			if (isPluginCredentialFile(rel)) return false;
 			const parts = rel.split("/");
 			for (let i = 1; i < parts.length; i++) if (isSyncExcluded(`${parts.slice(0, i).join("/")}/`, exclude) || isSyncExcluded(parts.slice(0, i).join("/"), exclude)) return false;
 			return !isSyncExcluded(rel, exclude);

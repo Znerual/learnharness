@@ -1,65 +1,28 @@
-/**
- * DICTATION ENGINE SETTINGS (local-STT wave, owner 2026-10-24): which
- * speech-to-text engine dictation runs on. An EXPLICIT choice (owner
- * ruling) — "deepgram" (the cloud default, streaming) or "local" (an
- * OpenAI-compatible `/audio/transcriptions` endpoint, docs/local-speech.md);
- * no silent fallback between them. The local endpoint's optional key
- * lives in auth.json as LH_STT_KEY, never here. `language` is Deepgram's
- * (one of Nova-3's codes, below); the local engine detects the language.
- *
- * PURE, browser-safe: shape, sanitizer, resolution.
- */
-
-import { normalizeBaseUrl } from "./settings.ts";
-
-export const DICTATION_ENGINES = ["deepgram", "local"] as const;
-export type DictationEngine = (typeof DICTATION_ENGINES)[number];
-
-/** The `dictation` settings section (delta — absent = default). */
-export interface DictationSettings {
-	engine?: DictationEngine;
-	/** The local endpoint's OpenAI-style base URL ("http://host:8110/v1");
-	 *  dictation POSTs to <localUrl>/audio/transcriptions. */
-	localUrl?: string;
-	/** Sent as the request's `model` field (servers that host several
-	 *  models pick by it; others ignore it). */
-	localModel?: string;
-	/** Deepgram's language (app-wide, shared by every composer). */
-	language?: DictationLanguage;
+export const DICTATION_ENGINES = [
+	{ id: "deepgram", label: "Deepgram", keyId: "DEEPGRAM_API_KEY" },
+	{ id: "parakeet", label: "Parakeet (on-device)" },
+	{ id: "custom", label: "Custom transcription server" },
+	{ id: "openai", label: "OpenAI", keyId: "OPENAI_API_KEY" },
+	{ id: "groq", label: "Groq", keyId: "GROQ_API_KEY" },
+] as const;
+export type DictationEngineId = (typeof DICTATION_ENGINES)[number]["id"];
+export function isDictationEngineId(value: unknown): value is DictationEngineId {
+	return DICTATION_ENGINES.some(engine => engine.id === value);
 }
-
-/** The resolved view every consumer reads. */
-export interface EffectiveDictation {
-	engine: DictationEngine;
-	localUrl: string | null;
-	localModel: string | null;
+export const GROQ_DICTATION_MODELS = ["whisper-large-v3-turbo", "whisper-large-v3"] as const;
+export type GroqDictationModel = (typeof GROQ_DICTATION_MODELS)[number];
+export function isGroqDictationModel(value: unknown): value is GroqDictationModel {
+	return GROQ_DICTATION_MODELS.some(model => model === value);
 }
+export const DICTATION_SAMPLE_RATE = 16000;
+/** Batch engines buffer at most ten minutes of mono s16le audio. */
+export const DICTATION_MAX_PCM_BYTES = 10 * 60 * DICTATION_SAMPLE_RATE * 2;
 
-/** The env/auth.json var of the local endpoint's optional key. */
-export const LOCAL_STT_KEY_ID = "LH_STT_KEY";
-
-export function resolveDictation(section: DictationSettings | undefined): EffectiveDictation {
-	return {
-		engine: section?.engine ?? "deepgram",
-		localUrl: section?.localUrl ?? null,
-		localModel: section?.localModel ?? null,
-	};
+/** Preserve configured legacy Deepgram setups without picking a cloud
+ * engine for a new learner. Other API keys never select dictation. */
+export function selectedDictationEngine(engine: DictationEngineId | undefined, deepgramKeyPresent: boolean): DictationEngineId | null {
+	return engine ?? (deepgramKeyPresent ? "deepgram" : null);
 }
-
-/** Read side: lenient — malformed fields drop to their defaults. */
-export function sanitizeDictation(raw: Record<string, unknown>): DictationSettings {
-	const out: DictationSettings = {};
-	if ((DICTATION_ENGINES as readonly unknown[]).includes(raw.engine)) out.engine = raw.engine as DictationEngine;
-	if (typeof raw.localUrl === "string") {
-		const url = normalizeBaseUrl(raw.localUrl);
-		if (url) out.localUrl = url;
-	}
-	if (typeof raw.localModel === "string" && raw.localModel.trim()) out.localModel = raw.localModel.trim();
-	if (isDictationLanguage(raw.language)) out.language = raw.language;
-	return out;
-}
-
-// ─── Deepgram languages ──────────────────────────────────────────────────────
 
 /** Nova-3 monolingual language codes, including documented locale aliases.
  * Source: https://developers.deepgram.com/docs/models-languages-overview
@@ -138,6 +101,28 @@ export const DICTATION_LANGUAGES: readonly { code: DictationLanguage; label: str
 	...NOVA_3_LANGUAGES.flatMap(([name, codes]) =>
 		codes.map((code, i) => ({ code, label: i === 0 ? name : `${name} (${code})` })),
 	).sort((a, b) => a.label.localeCompare(b.label, "en")),
+];
+
+/** Batch HTTP engines send a single ISO 639-1 hint, or omit the hint for
+ * automatic detection. Regional language/script choices are Deepgram-only;
+ * these are generic hints, not a guarantee of every model's capabilities.
+ * https://developers.openai.com/api/reference/resources/audio/subresources/transcriptions/methods/create
+ * https://console.groq.com/docs/api-reference
+ *
+ * Keep the persisted language vocabulary unchanged: choosing another engine
+ * must not rewrite a saved Deepgram locale. The picker and HTTP request
+ * instead use the same projection into the effective hint. */
+export function batchDictationLanguageHint(language: DictationLanguage): DictationLanguage | undefined {
+	if (language === "multi") return undefined;
+	// Every saved locale alias has its base language in the shared catalog.
+	return language.split("-")[0] as DictationLanguage;
+}
+
+export const BATCH_DICTATION_LANGUAGES: typeof DICTATION_LANGUAGES = [
+	{ code: "multi", label: "Automatic (detect language)" },
+	...DICTATION_LANGUAGES.filter(({ code }) => code !== "multi" && code === batchDictationLanguageHint(code))
+		.map((item) => item.code === "zh" ? { ...item, label: "Chinese" } : item)
+		.sort((a, b) => a.label.localeCompare(b.label, "en")),
 ];
 
 export function isDictationLanguage(value: unknown): value is DictationLanguage {

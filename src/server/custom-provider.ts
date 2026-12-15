@@ -318,12 +318,14 @@ function extractModels(body: unknown, lmStudio: Map<string, LmStudioModelInfo> =
 			const proxied = isRecord(row.openai) ? row.openai : undefined;
 			if (detectImage(row)) model.image = true;
 			if (detectReasoning(row)) model.reasoning = true;
+			const limit = isRecord(row.limit) ? row.limit : {};
 			const context =
 				firstPositive(row, CONTEXT_KEYS) ??
 				(proxied ? firstPositive(proxied, CONTEXT_KEYS) : undefined) ??
-				(isRecord(row.meta) ? firstPositive(row.meta, META_CONTEXT_KEYS) : undefined);
+				(isRecord(row.meta) ? firstPositive(row.meta, META_CONTEXT_KEYS) : undefined) ??
+				firstPositive(limit, ["context"]);
 			if (context) model.context = context;
-			const maxTokens = firstPositive(row, MAX_TOKEN_KEYS) ?? (proxied ? firstPositive(proxied, MAX_TOKEN_KEYS) : undefined);
+			const maxTokens = firstPositive(row, MAX_TOKEN_KEYS) ?? (proxied ? firstPositive(proxied, MAX_TOKEN_KEYS) : undefined) ?? firstPositive(limit, ["output"]);
 			if (maxTokens) model.maxTokens = maxTokens;
 		}
 		if (info?.type === "vlm") model.image = true;

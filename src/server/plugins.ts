@@ -11,11 +11,13 @@ import { createPluginTaskRecordStore, readPluginTaskRecord, recoverPluginTaskRec
 import corePluginIds from "../../core-plugins.json";
 import { assertGraphFormat } from "../store/graph-format.ts";
 import { createPluginLearningData } from "./plugin-learning.ts";
+import { sideChats } from "./side-chat.ts";
 import { createPluginInference } from "./plugin-inference.ts";
 import { createPluginBackgroundTool, recoverPluginBackgroundJob } from "./plugin-background-tools.ts";
 import { registerPluginWorkerActivity } from "./plugin-worker-activity.ts";
 import { deliverJobResult, setPluginJobRecovery } from "./jobs.ts";
 import { createPluginHost } from "./plugin-host.ts";
+import { createCommunityPluginCatalog } from "./community-plugin-catalog.ts";
 import { createPluginTransport } from "./plugin-transport.ts";
 import { createPluginDocumentConverter } from "./plugin-documents.ts";
 import type { AgentBuildOptions } from "../agent/teacher-agent.ts";
@@ -46,17 +48,22 @@ function runtime(): Runtime {
 	if (global.__lhPlugins) return global.__lhPlugins;
 	const learning = createPluginLearningData({
 		directory: PATHS.data, chatStore: stores.chatStore, graphStore: stores.graphStore,
-		isBusy: isTurnRunning, isCompacting: compactionInFlight,
+		isBusy: isTurnRunning, isCompacting: compactionInFlight, projectSideThreads: sideChats.projectThreads,
 		readMetadata(name) {
 			assertGraphFormat();
 			try { return JSON.parse(fs.readFileSync(name === "format.json" ? GRAPH_FORMAT_FILE : RENDER_SETTINGS_FILE, "utf8")); }
 			catch (error) { if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; throw error; }
 		},
 	});
-	const installationErrors: Record<string, string> = Object.create(null);
 	const host = createPluginHost({
-		directory: pluginDirectory, core, appVersion: packageJson.version, installationErrors,
+		directory: pluginDirectory, core, appVersion: packageJson.version,
 		localDataDirectory: path.join(/* turbopackIgnore: true */ PATHS.local, "plugin-local"),
+		// The host first restores any interrupted build swap, then sweeps
+		// task records (including disabled packages), then discovers code.
+		// Records owned by another device are left alone (multi-device).
+		recoverTaskRecords: () => Object.fromEntries(Object.entries(recoverPluginTaskRecords(pluginDirectory, coreData, stores.deviceStore.getDevice().id)).map(([id, error]) => [id, `Task recovery failed: ${error}`])),
+		readCommunityCatalog: communityPluginCatalog.readFeed,
+		downloadCommunityUpdate: communityPluginCatalog.downloadUpdate,
 		// The process-global runtime owns one admission slot across all plugins
 		// and every separately compiled Next route module.
 		convertDocument: createPluginDocumentConverter().convert,
@@ -92,7 +99,7 @@ function runtime(): Runtime {
 			};
 		},
 		subscribeEvents: subscribe,
-		onChange: () => emit("plugins-changed", {}),
+		onChange: communityEnabled => emit("plugins-changed", { communityEnabled }),
 		onNotification: (notification) => emit("plugin-message", notification),
 	});
 	// Defer recovery/activation until the process-wide holder is published.
@@ -102,12 +109,8 @@ function runtime(): Runtime {
 			readTask: (pluginId, taskId, requestId) => readPluginTaskRecord(pluginDirectory, pluginId, taskId, requestId, coreData),
 			registerAbort: registerJobAbort, unregisterAbort: unregisterJobAbort,
 		}));
-		// Exclusive bootstrap sweep, including disabled packages whose services
-		// will not construct. Read-only job recovery never activates plugin code.
-		for (const [id, error] of Object.entries(recoverPluginTaskRecords(pluginDirectory, coreData, stores.deviceStore.getDevice().id))) {
-			installationErrors[id] = `Task recovery failed: ${error}`;
-		}
-		await host.initialize();
+		// List and Off stay available during asynchronous saved community activation.
+		await host.initialize({ backgroundCommunity: true });
 	});
 	global.__lhPlugins = { host, ready };
 	return global.__lhPlugins;
@@ -142,6 +145,21 @@ async function syncedPluginHost(): Promise<Host> {
 			await host.refresh();
 			await activePluginSync()?.afterRefresh();
 		},
+		// The community switch (upstream 0.9) starts or stops every community plugin at once:
+		// the vault's plugin sync follows like after a refresh.
+		async setCommunityEnabled(enabled: boolean, options?: { background: boolean }) {
+			try { await host.setCommunityEnabled(enabled, options); }
+			finally { await activePluginSync()?.afterRefresh(); }
+		},
+		// Catalog installs and uninstalls change the community package list like a refresh does.
+		async installFromCatalog(...args: Parameters<Host["installFromCatalog"]>) {
+			try { return await host.installFromCatalog(...args); }
+			finally { await activePluginSync()?.afterRefresh(); }
+		},
+		async uninstallFromCatalog(...args: Parameters<Host["uninstallFromCatalog"]>) {
+			try { await host.uninstallFromCatalog(...args); }
+			finally { await activePluginSync()?.afterRefresh(); }
+		},
 		async call(id: string, operation: string, input?: unknown) {
 			try { return await host.call(id, operation, input); }
 			finally { activePluginSync()?.touched(id); }
@@ -149,3 +167,5 @@ async function syncedPluginHost(): Promise<Host> {
 	};
 }
 export const pluginTransport = createPluginTransport({ getHost: syncedPluginHost, directory: pluginDirectory });
+
+export const communityPluginCatalog = createCommunityPluginCatalog({ getHost: syncedPluginHost, appVersion: packageJson.version, coreIds: core.ids });

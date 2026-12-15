@@ -6,6 +6,7 @@ import { calculateCost, type Usage } from "@earendil-works/pi-ai";
 import { piModels } from "../agent/models.ts";
 import { customProviderIds } from "./custom-provider.ts";
 import { CLAUDE_CODE_PROVIDER } from "../core/contracts/claude-code.ts";
+import { ANTIGRAVITY_PROVIDER } from "../core/contracts/antigravity.ts";
 import type { CallUsage, ChatRecord, JobRecord, TurnUsage } from "../core/contracts.ts";
 import { isSubscriptionModel, sessionCost as foldSessionCost, turnCost as foldTurnCost, jobCost as foldJobCost } from "../core/prices.ts";
 
@@ -14,8 +15,9 @@ function catalogModel(id: string) {
 	// Native CLI routing determines billing. Adapter zero-rate placeholders
 	// must never become an apparent $0 estimate or subscription classification.
 	// Custom endpoints are unpriced, never $0.
-	if (colon < 0 || isSubscriptionModel(id) || id.slice(0, colon) === CLAUDE_CODE_PROVIDER || customProviderIds().has(id.slice(0, colon))) return undefined;
-	return piModels().getModel(id.slice(0, colon), id.slice(colon + 1));
+	const provider = colon < 0 ? "" : id.slice(0, colon);
+	if (colon < 0 || isSubscriptionModel(id) || provider === CLAUDE_CODE_PROVIDER || provider === ANTIGRAVITY_PROVIDER || customProviderIds().has(provider)) return undefined;
+	return piModels().getModel(provider, id.slice(colon + 1));
 }
 
 export function callCost(call: Partial<CallUsage>, modelId: string): number | null {
