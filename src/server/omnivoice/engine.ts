@@ -88,7 +88,7 @@ async function start(platform: OmniVoicePlatform): Promise<Running> {
 	const dir = omniVoiceDir();
 	const env: NodeJS.ProcessEnv = { ...process.env };
 	if (platform.libraries) {
-		const libs = path.join(dir, platform.libraries);
+		const libs = path.join(/* turbopackIgnore: true */ dir, platform.libraries);
 		if (process.platform === "win32") env.PATH = `${libs};${env.PATH ?? ""}`;
 		else env.LD_LIBRARY_PATH = env.LD_LIBRARY_PATH ? `${libs}:${env.LD_LIBRARY_PATH}` : libs;
 	}
@@ -96,9 +96,9 @@ async function start(platform: OmniVoicePlatform): Promise<Running> {
 	env.OMNIVOICE_API_KEY = key;
 	const port = await freePort();
 	const child = spawn(
-		path.join(dir, platform.server),
+		path.join(/* turbopackIgnore: true */ dir, platform.server),
 		[
-			"--model", path.join(dir, OMNIVOICE_MODEL_DIR),
+			"--model", path.join(/* turbopackIgnore: true */ dir, OMNIVOICE_MODEL_DIR),
 			"--host", "127.0.0.1",
 			"--port", String(port),
 			"--device", platform.device === "cuda" ? "cuda:0" : "metal",

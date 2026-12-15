@@ -72,7 +72,7 @@ export function createVaultSync(o: { dataDir: string; localDir?: string; vault: 
 		throw new Error(`the vault device (${o.vault.options.device.lhDeviceId}) is not this LearnHarness device (${o.deviceId})`);
 	}
 	const host = new LearnHarnessHost({ dataDir: o.dataDir, localDir, emit: o.emit, ...(o.plugins ? { plugins: o.plugins } : {}) });
-	const engine = new SyncEngine({ vault: o.vault, host, stateDir: join(localDir, "vault"), deviceId: o.deviceId, ...o.engine });
+	const engine = new SyncEngine({ vault: o.vault, host, stateDir: join(/* turbopackIgnore: true */ localDir, "vault"), deviceId: o.deviceId, ...o.engine });
 	return { host, engine, localDir };
 }
 
@@ -126,12 +126,12 @@ export async function leaveLocalVault(localDir: string, storage: KeyStorage, opt
 	const { readFile } = await import("node:fs/promises");
 	let unpushed = 0;
 	try {
-		unpushed = (await readFile(join(localDir, "vault", "outbox.jsonl"), "utf8")).split("\n").filter((l) => l.trim()).length;
+		unpushed = (await readFile(join(/* turbopackIgnore: true */ localDir, "vault", "outbox.jsonl"), "utf8")).split("\n").filter((l) => l.trim()).length;
 	} catch {
 		// no outbox
 	}
 	if (!opts.dryRun) {
-		await rm(join(localDir, "vault"), { recursive: true, force: true });
+		await rm(join(/* turbopackIgnore: true */ localDir, "vault"), { recursive: true, force: true });
 		await storage.clear();
 	}
 	return { unpushed };

@@ -19,7 +19,7 @@ function readJson(file: string): Record<string, unknown> | null {
 function walk(root: string, dir = ""): string[] {
 	let entries: import("node:fs").Dirent[];
 	try {
-		entries = readdirSync(join(root, dir), { withFileTypes: true });
+		entries = readdirSync(join(/* turbopackIgnore: true */ root, dir), { withFileTypes: true });
 	} catch {
 		return [];
 	}
@@ -41,7 +41,7 @@ export function listHistoryDocuments(dataDir: string): HistoryDocumentDto[] {
 	const chatTitles = new Map<string, string>();
 	const docs: HistoryDocumentDto[] = [];
 	for (const path of files) {
-		const abs = join(dataDir, path);
+		const abs = join(/* turbopackIgnore: true */ dataDir, path);
 		const json = path.endsWith(".json") ? readJson(abs) : null;
 		let mtime: string | null = null;
 		try {

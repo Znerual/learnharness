@@ -22,8 +22,8 @@ export const SWITCH_STEPS: readonly string[] = [
 ];
 
 export function planSwitch(dataDir: string): SyncthingSwitchPlan {
-	const root = path.resolve(dataDir);
-	const markers = findSyncthingMarkers(dataDir).map((m) => ({ name: m.name, folder: m.folder, canSetAside: path.resolve(m.folder) === root }));
+	const root = path.resolve(/* turbopackIgnore: true */ dataDir);
+	const markers = findSyncthingMarkers(dataDir).map((m) => ({ name: m.name, folder: m.folder, canSetAside: path.resolve(/* turbopackIgnore: true */ m.folder) === root }));
 	return { needed: markers.length > 0, markers, steps: markers.length > 0 ? [...SWITCH_STEPS] : [] };
 }
 
@@ -41,14 +41,14 @@ export interface SetAsideResult {
 
 /** Renames the markers inside the data folder to the device-local folder (or, across file systems, to a name beside them). */
 export function setAsideMarkers(o: { dataDir: string; localDir: string; now?: () => Date }): SetAsideResult {
-	const root = path.resolve(o.dataDir);
+	const root = path.resolve(/* turbopackIgnore: true */ o.dataDir);
 	const stamp = stampOf((o.now ?? (() => new Date()))());
-	const dest = path.join(o.localDir, "migration", `syncthing-${stamp}`);
+	const dest = path.join(/* turbopackIgnore: true */ o.localDir, "migration", `syncthing-${stamp}`);
 	const moved: SetAsideResult["moved"] = [];
 	for (const name of SYNCTHING_MARKERS) {
-		const from = path.join(root, name);
+		const from = path.join(/* turbopackIgnore: true */ root, name);
 		if (!fs.existsSync(from)) continue;
-		let to = path.join(dest, name);
+		let to = path.join(/* turbopackIgnore: true */ dest, name);
 		try {
 			fs.mkdirSync(dest, { recursive: true });
 			fs.renameSync(from, to);

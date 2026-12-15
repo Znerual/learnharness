@@ -74,7 +74,7 @@ export function checkPluginFileContent(rel: string, data: Uint8Array): void {
 }
 
 export function createPluginSync(deps: PluginSyncDeps) {
-	const optInFile = join(deps.localDir, "vault", "plugin-sync.json");
+	const optInFile = join(/* turbopackIgnore: true */ deps.localDir, "vault", "plugin-sync.json");
 	const activating = new Set<string>();
 	const touchTimers = new Map<string, NodeJS.Timeout>();
 	let knownCommunity = new Set<string>();
@@ -123,7 +123,7 @@ export function createPluginSync(deps: PluginSyncDeps) {
 		let current = root;
 		const parts = rel.split("/");
 		for (let i = 0; i < parts.length - 1; i++) {
-			current = join(current, parts[i] as string);
+			current = join(/* turbopackIgnore: true */ current, parts[i] as string);
 			try {
 				const st = lstatSync(current);
 				if (st.isSymbolicLink() || !st.isDirectory()) throw new Error(`unsafe plugin data path: ${rel}`);
@@ -132,7 +132,7 @@ export function createPluginSync(deps: PluginSyncDeps) {
 				mkdirSync(current, { mode: 0o700 });
 			}
 		}
-		const file = join(current, parts[parts.length - 1] as string);
+		const file = join(/* turbopackIgnore: true */ current, parts[parts.length - 1] as string);
 		const r = relative(realRoot, realpathSync(dirname(file)));
 		if (r === ".." || r.startsWith(`..${sep}`)) throw new Error(`plugin data path escapes its folder: ${rel}`);
 		try {
@@ -147,7 +147,7 @@ export function createPluginSync(deps: PluginSyncDeps) {
 	function writeSafely(root: string, rel: string, data: Uint8Array): void {
 		checkPluginFileContent(rel, data);
 		const file = resolveIn(root, rel, true);
-		const temp = join(dirname(file), `.${randomUUID()}.sync.tmp`);
+		const temp = join(/* turbopackIgnore: true */ dirname(file), `.${randomUUID()}.sync.tmp`);
 		const fd = openSync(temp, "wx", 0o600);
 		try {
 			writeSync(fd, data);
@@ -189,7 +189,7 @@ export function createPluginSync(deps: PluginSyncDeps) {
 					if (name.startsWith(".") || name.endsWith(".tmp")) continue;
 					const rel = prefix ? `${prefix}/${name}` : name;
 					if (isSyncExcluded(rel, exclude) || isSyncExcluded(`${rel}/`, exclude) || isPluginCredentialFile(rel)) continue;
-					const full = join(dir, name);
+					const full = join(/* turbopackIgnore: true */ dir, name);
 					const st = lstatSync(full);
 					if (st.isSymbolicLink()) continue;
 					if (st.isDirectory()) {
@@ -247,7 +247,7 @@ export function createPluginSync(deps: PluginSyncDeps) {
 
 		async writePluginConflict(p, rel, data) {
 			const d = (deps.now?.() ?? new Date()).toISOString().replace(/[-:]/g, "").replace("T", "-").slice(0, 15);
-			const file = join(deps.localDir, "conflicts", "plugins", p.origin, p.id, `${rel}.${d}`);
+			const file = join(/* turbopackIgnore: true */ deps.localDir, "conflicts", "plugins", p.origin, p.id, `${rel}.${d}`);
 			mkdirSync(dirname(file), { recursive: true });
 			let target = file;
 			for (let i = 1; ; i++) {
@@ -294,8 +294,8 @@ export function createPluginSync(deps: PluginSyncDeps) {
 		const p = refOf(info);
 		await host.withStopped(info.id, async () => {
 			const root = dataDir(p);
-			if (root) for (const name of readdirSync(root)) rmSync(join(root, name), { recursive: true, force: true });
-			rmSync(join(deps.localDir, "plugin-local", info.id), { recursive: true, force: true });
+			if (root) for (const name of readdirSync(root)) rmSync(join(/* turbopackIgnore: true */ root, name), { recursive: true, force: true });
+			rmSync(join(/* turbopackIgnore: true */ deps.localDir, "plugin-local", info.id), { recursive: true, force: true });
 		});
 		await deps.engine()?.forgetPlugin(p);
 	}
@@ -316,7 +316,7 @@ export function createPluginSync(deps: PluginSyncDeps) {
 			const now = new Set((await deps.getHost()).list().filter((p) => p.origin === "community").map((p) => p.id));
 			for (const id of knownCommunity) {
 				if (now.has(id)) continue;
-				rmSync(join(deps.localDir, "plugin-local", id), { recursive: true, force: true });
+				rmSync(join(/* turbopackIgnore: true */ deps.localDir, "plugin-local", id), { recursive: true, force: true });
 				await deps.engine()?.forgetPlugin({ origin: "community", id });
 			}
 			knownCommunity = now;

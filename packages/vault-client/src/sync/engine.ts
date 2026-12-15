@@ -127,10 +127,10 @@ export class SyncEngine {
 	}
 
 	private get outboxPath(): string {
-		return join(this.o.stateDir, "outbox.jsonl");
+		return join(/* turbopackIgnore: true */ this.o.stateDir, "outbox.jsonl");
 	}
 	private get statePath(): string {
-		return join(this.o.stateDir, "state.json");
+		return join(/* turbopackIgnore: true */ this.o.stateDir, "state.json");
 	}
 	private fault(name: string): void {
 		this.o.faultPoint?.(name);

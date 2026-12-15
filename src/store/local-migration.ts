@@ -20,12 +20,12 @@ import { LEGACY_DEVICE_LOCAL, PATHS, PLUGINS_DIR, POSITIONS_FILE, RENDER_SETTING
 /** The records that moved from the data folder to the device-local folder, as [from, to] pairs. */
 export function deviceLocalMoves(dataDir: string, localDir: string): ReadonlyArray<readonly [from: string, to: string]> {
 	return [
-		[path.join(dataDir, "settings.json"), path.join(localDir, "settings.json")],
-		[path.join(dataDir, "graph", "positions.json"), path.join(localDir, "positions.json")],
-		[path.join(dataDir, "graph", "render-settings.json"), path.join(localDir, "render-settings.json")],
-		[path.join(dataDir, "debug"), path.join(localDir, "debug")],
-		[path.join(dataDir, "themes"), path.join(localDir, "themes")],
-		[path.join(dataDir, "plugins"), path.join(localDir, "plugins")],
+		[path.join(/* turbopackIgnore: true */ dataDir, "settings.json"), path.join(/* turbopackIgnore: true */ localDir, "settings.json")],
+		[path.join(/* turbopackIgnore: true */ dataDir, "graph", "positions.json"), path.join(/* turbopackIgnore: true */ localDir, "positions.json")],
+		[path.join(/* turbopackIgnore: true */ dataDir, "graph", "render-settings.json"), path.join(/* turbopackIgnore: true */ localDir, "render-settings.json")],
+		[path.join(/* turbopackIgnore: true */ dataDir, "debug"), path.join(/* turbopackIgnore: true */ localDir, "debug")],
+		[path.join(/* turbopackIgnore: true */ dataDir, "themes"), path.join(/* turbopackIgnore: true */ localDir, "themes")],
+		[path.join(/* turbopackIgnore: true */ dataDir, "plugins"), path.join(/* turbopackIgnore: true */ localDir, "plugins")],
 	];
 }
 
@@ -47,8 +47,8 @@ const FOLDER_MOVES: ReadonlySet<string> = new Set([LEGACY_DEVICE_LOCAL.themes, L
  *  and the legacy folder goes only when every entry has moved. */
 function mergeFolder(from: string, to: string): void {
 	for (const name of fs.readdirSync(from)) {
-		const target = path.join(to, name);
-		if (!fs.existsSync(target)) moveFile(path.join(from, name), target);
+		const target = path.join(/* turbopackIgnore: true */ to, name);
+		if (!fs.existsSync(target)) moveFile(path.join(/* turbopackIgnore: true */ from, name), target);
 	}
 	if (fs.readdirSync(from).length === 0) fs.rmdirSync(from);
 }
@@ -56,7 +56,7 @@ function mergeFolder(from: string, to: string): void {
 /** Marks that this device moved its themes/ and plugins/ out of the synced
  *  folder. Executable plugin code must never be pulled in again from a
  *  legacy folder an older device syncs back, so those two move ONCE. */
-const FOLDERS_DONE = path.join(PATHS.local, "migrations", "themes-plugins.done");
+const FOLDERS_DONE = path.join(/* turbopackIgnore: true */ PATHS.local, "migrations", "themes-plugins.done");
 
 export function migrateDeviceLocalData(): void {
 	const foldersDone = fs.existsSync(FOLDERS_DONE);

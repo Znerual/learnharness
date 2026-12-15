@@ -26,7 +26,7 @@ export interface SpeechClip {
 }
 
 export function clipsDir(): string {
-	return path.join(PATHS.local, "speech-voices");
+	return path.join(/* turbopackIgnore: true */ PATHS.local, "speech-voices");
 }
 
 export type ClipInput = { name: string; transcript: string; audio: Uint8Array<ArrayBuffer> };
@@ -63,7 +63,7 @@ export async function listClips(): Promise<SpeechClip[]> {
 
 export async function readClip(id: string): Promise<SpeechClip | null> {
 	if (!isSpeechClipId(id)) return null;
-	const raw = await readFile(path.join(clipsDir(), id, "meta.json"), "utf8").catch(() => null);
+	const raw = await readFile(path.join(/* turbopackIgnore: true */ clipsDir(), id, "meta.json"), "utf8").catch(() => null);
 	if (!raw) return null;
 	try {
 		const meta = JSON.parse(raw) as Partial<SpeechClip>;
@@ -75,7 +75,7 @@ export async function readClip(id: string): Promise<SpeechClip | null> {
 }
 
 export async function clipAudio(clip: SpeechClip): Promise<Uint8Array<ArrayBuffer>> {
-	return Uint8Array.from(await readFile(path.join(clipsDir(), clip.id, `audio.${clip.kind}`)));
+	return Uint8Array.from(await readFile(path.join(/* turbopackIgnore: true */ clipsDir(), clip.id, `audio.${clip.kind}`)));
 }
 
 export async function addClip(input: ClipInput): Promise<{ ok: true; clip: SpeechClip } | ClipFailure> {
@@ -83,16 +83,16 @@ export async function addClip(input: ClipInput): Promise<{ ok: true; clip: Speec
 	if (!checked.ok) return checked;
 	if (await readClip(checked.id)) return { ok: false, status: 409, error: "A voice with this name exists already", code: "voice_exists" };
 	const clip: SpeechClip = { id: checked.id, name: input.name.trim(), transcript: input.transcript.trim(), kind: checked.kind, created: new Date().toISOString() };
-	const dir = path.join(clipsDir(), clip.id);
+	const dir = path.join(/* turbopackIgnore: true */ clipsDir(), clip.id);
 	await mkdir(dir, { recursive: true });
-	await writeFile(path.join(dir, `audio.${clip.kind}`), input.audio);
+	await writeFile(path.join(/* turbopackIgnore: true */ dir, `audio.${clip.kind}`), input.audio);
 	// meta.json last: a clip without it is not listed.
-	await writeFile(path.join(dir, "meta.json"), JSON.stringify(clip, null, "\t") + "\n");
+	await writeFile(path.join(/* turbopackIgnore: true */ dir, "meta.json"), JSON.stringify(clip, null, "\t") + "\n");
 	return { ok: true, clip };
 }
 
 export async function deleteClip(id: string): Promise<boolean> {
 	if (!(await readClip(id))) return false;
-	await rm(path.join(clipsDir(), id), { recursive: true, force: true });
+	await rm(path.join(/* turbopackIgnore: true */ clipsDir(), id), { recursive: true, force: true });
 	return true;
 }

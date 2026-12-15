@@ -267,7 +267,7 @@ export function createPluginHost(deps: PluginHostDependencies) {
 		if (relative === "" || (!relative.startsWith(`..${path.sep}`) && relative !== ".." && !path.isAbsolute(relative))) throw new Error("Core plugin data must be outside app-owned code");
 	}
 	const coreData = core ? { directory: core.dataDirectory, ids: core.ids } : undefined;
-	const localRoot = path.resolve(/* turbopackIgnore: true */ deps.localDataDirectory ?? path.join(directory, "..", "plugin-local"));
+	const localRoot = path.resolve(/* turbopackIgnore: true */ deps.localDataDirectory ?? path.join(/* turbopackIgnore: true */ directory, "..", "plugin-local"));
 	/** `<localRoot>/<id>`, created on demand; refuses symlinks and anything that is not a directory. */
 	function localPluginDirectory(id: string): string {
 		if (!PLUGIN_ID_PATTERN.test(id)) throw new Error("Invalid plugin id");

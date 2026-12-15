@@ -63,7 +63,7 @@ function walk(root: string): string[] {
 		}
 		for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
 			const r = rel ? `${rel}/${e.name}` : e.name;
-			if (e.isDirectory()) visit(path.join(dir, e.name), r);
+			if (e.isDirectory()) visit(path.join(/* turbopackIgnore: true */ dir, e.name), r);
 			else if (e.isFile()) out.push(r);
 		}
 	};
@@ -130,10 +130,10 @@ export async function mergePreVault(o: MergeOptions): Promise<MergeReport> {
 		deletedInVault: [],
 	};
 	const changedPaths: string[] = [];
-	const live = (rel: string) => path.join(o.dataDir, rel);
-	const there = (rel: string) => path.join(o.fromDir, rel);
+	const live = (rel: string) => path.join(/* turbopackIgnore: true */ o.dataDir, rel);
+	const there = (rel: string) => path.join(/* turbopackIgnore: true */ o.fromDir, rel);
 	const setAside = (rel: string, text: string) => {
-		const to = freePath(path.join(o.localDir, "conflicts", `${rel}.${s.date}-${s.time}`));
+		const to = freePath(path.join(/* turbopackIgnore: true */ o.localDir, "conflicts", `${rel}.${s.date}-${s.time}`));
 		writeFileAtomic(to, text);
 	};
 	/** True when the vault deleted this document: the old local copy stays in the moved-aside folder. */
@@ -176,9 +176,9 @@ export async function mergePreVault(o: MergeOptions): Promise<MergeReport> {
 			await put(f, local);
 			report.sessions.continued++;
 		} else {
-			const existing = names(path.join(o.dataDir, "chats")).filter((n) => n.startsWith(`${id}.sync-conflict-`));
-			if (existing.some((n) => read(path.join(o.dataDir, "chats", n)) === local)) continue;
-			writeFileAtomic(freePath(path.join(o.dataDir, "chats", `${id}.sync-conflict-${s.date}-${s.time}-${tag}.json`)), local);
+			const existing = names(path.join(/* turbopackIgnore: true */ o.dataDir, "chats")).filter((n) => n.startsWith(`${id}.sync-conflict-`));
+			if (existing.some((n) => read(path.join(/* turbopackIgnore: true */ o.dataDir, "chats", n)) === local)) continue;
+			writeFileAtomic(freePath(path.join(/* turbopackIgnore: true */ o.dataDir, "chats", `${id}.sync-conflict-${s.date}-${s.time}-${tag}.json`)), local);
 			report.sessions.conflictCopies++;
 		}
 	}
@@ -264,7 +264,7 @@ export async function mergePreVault(o: MergeOptions): Promise<MergeReport> {
 			return m !== null && m[1] === kind && m[2] !== undefined && m[2] !== o.deviceId;
 		}));
 		if (mine.length === 0) continue;
-		const liveFiles = names(path.join(o.dataDir, "graph"))
+		const liveFiles = names(path.join(/* turbopackIgnore: true */ o.dataDir, "graph"))
 			.map((n) => `graph/${n}`)
 			.filter((f) => {
 				const m = LEDGER_RE.exec(f);
@@ -321,7 +321,7 @@ export async function mergePreVault(o: MergeOptions): Promise<MergeReport> {
 		changedPaths.push(ownRel);
 	}
 	o.changed?.(changedPaths);
-	writeFileAtomic(path.join(o.localDir, "migration", `merge-${path.basename(o.fromDir)}.json`), JSON.stringify(report, null, "\t"));
+	writeFileAtomic(path.join(/* turbopackIgnore: true */ o.localDir, "migration", `merge-${path.basename(o.fromDir)}.json`), JSON.stringify(report, null, "\t"));
 	return report;
 }
 
@@ -337,12 +337,12 @@ export function listMovedAside(localDir: string): MovedAsideDto[] {
 		.sort()
 		.reverse()
 		.map((name) => {
-			const files = walk(path.join(localDir, name));
+			const files = walk(path.join(/* turbopackIgnore: true */ localDir, name));
 			return {
 				name,
 				sessions: files.filter((f) => /^chats\/[^/]+\.json$/.test(f) && !CONFLICT_RE.test(f)).length,
 				files: files.length,
-				merged: fs.existsSync(path.join(localDir, "migration", `merge-${name}.json`)),
+				merged: fs.existsSync(path.join(/* turbopackIgnore: true */ localDir, "migration", `merge-${name}.json`)),
 			};
 		});
 }

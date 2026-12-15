@@ -21,7 +21,7 @@ export interface SyncthingMarker {
  */
 export function findSyncthingMarkers(dataDir: string): SyncthingMarker[] {
 	const out: SyncthingMarker[] = [];
-	let dir = resolve(dataDir);
+	let dir = resolve(/* turbopackIgnore: true */ dataDir);
 	for (;;) {
 		for (const name of SYNCTHING_MARKERS) {
 			const path = join(/*turbopackIgnore: true*/ dir, name);

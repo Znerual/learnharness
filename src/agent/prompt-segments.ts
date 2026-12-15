@@ -47,7 +47,7 @@ const PRACTICE_SHARED_FRAGMENTS = ["10-voice.md", "15-accuracy.md", "16-mental-m
 
 /** Absolute path for an override file (unchecked — validate first). */
 function overrideFileFor(segmentPath: string): string {
-	return path.join(PROMPTS_OVERRIDE_DIR, ...segmentPath.split("/"));
+	return path.join(/* turbopackIgnore: true */ PROMPTS_OVERRIDE_DIR, ...segmentPath.split("/"));
 }
 
 /** Read one override file, or null when absent/invalid — the composition

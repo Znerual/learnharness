@@ -504,8 +504,8 @@ async function createTurnFiles(systemPrompt: string, mcpConfig: string): Promise
 	let privateDir: string | undefined;
 	try {
 		privateDir = await mkdtemp(join(tmpdir(), "claude-code-private-"));
-		const systemPromptFile = join(privateDir, "system-prompt.md");
-		const mcpConfigFile = join(privateDir, "mcp.json");
+		const systemPromptFile = join(/* turbopackIgnore: true */ privateDir, "system-prompt.md");
+		const mcpConfigFile = join(/* turbopackIgnore: true */ privateDir, "mcp.json");
 		await writeFile(systemPromptFile, systemPrompt, { mode: PRIVATE_FILE_MODE });
 		await writeFile(mcpConfigFile, mcpConfig, { mode: PRIVATE_FILE_MODE });
 		return { cwd, privateDir, systemPromptFile, mcpConfigFile };

@@ -77,7 +77,7 @@ async function chooseStorage(): Promise<{ storage: KeyStorage; ephemeral: boolea
 }
 
 function prefsFile(): string {
-	return join(PATHS.local, "vault-prefs.json");
+	return join(/* turbopackIgnore: true */ PATHS.local, "vault-prefs.json");
 }
 
 function readPrefs(): { exportReminder?: boolean } {
@@ -92,7 +92,7 @@ type Bootstrapped = { accountId: string };
 
 function readBootstrap(): Bootstrapped | null {
 	try {
-		return JSON.parse(readFileSync(join(PATHS.local, "vault", BOOTSTRAP_FILE), "utf8")) as Bootstrapped;
+		return JSON.parse(readFileSync(join(/* turbopackIgnore: true */ PATHS.local, "vault", BOOTSTRAP_FILE), "utf8")) as Bootstrapped;
 	} catch {
 		return null;
 	}
@@ -126,7 +126,7 @@ async function bootstrap(wired: WiredVault<Stores>, vault: Vault, choice: JoinCh
 	const done = readBootstrap();
 	if (done?.accountId === vault.accountId) return;
 	// Outbox and state of another account (or a half-finished first start) must not leak into this one.
-	rmSync(join(PATHS.local, "vault"), { recursive: true, force: true });
+	rmSync(join(/* turbopackIgnore: true */ PATHS.local, "vault"), { recursive: true, force: true });
 	await wired.engine.init();
 	// Older data first (backup, format upgrade, conflict copies): docs/vault-migration.md. It throws for data of a newer build.
 	const device = plainStores.deviceStore.getDevice();
@@ -142,8 +142,8 @@ async function bootstrap(wired: WiredVault<Stores>, vault: Vault, choice: JoinCh
 		}
 	}
 	// Recorded before the merge: a restart after this must not join (and move files aside) a second time.
-	mkdirSync(join(PATHS.local, "vault"), { recursive: true });
-	writeFileSync(join(PATHS.local, "vault", BOOTSTRAP_FILE), JSON.stringify({ accountId: vault.accountId }));
+	mkdirSync(join(/* turbopackIgnore: true */ PATHS.local, "vault"), { recursive: true });
+	writeFileSync(join(/* turbopackIgnore: true */ PATHS.local, "vault", BOOTSTRAP_FILE), JSON.stringify({ accountId: vault.accountId }));
 	if (choice === "merge" && preVaultDir) {
 		try {
 			await mergeInto(wired, preVaultDir);
@@ -262,7 +262,7 @@ export async function createVaultRuntime(serverUrl: string): Promise<VaultRoutes
 				serialized(async () => {
 					if (!wired) throw new Error("the vault is not syncing");
 					if (!/^pre-vault-\d{8}(-\d+)?$/.test(name) || !listMovedAside(PATHS.local).some((m) => m.name === name)) throw new Error("no such moved-aside folder");
-					return mergeInto(wired, join(PATHS.local, name));
+					return mergeInto(wired, join(/* turbopackIgnore: true */ PATHS.local, name));
 				}),
 		},
 		documents: () => listHistoryDocuments(PATHS.data),

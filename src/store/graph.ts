@@ -146,7 +146,7 @@ type LedgerKind = "nodes" | "chains" | "sessions" | "coverage" | "deletions";
 
 /** A device's own file for one ledger (multi-device, ADR 0003). */
 function deviceFile(kind: LedgerKind, deviceId: string): string {
-	return path.join(PATHS.graph, `${kind}.${deviceId}.jsonl`);
+	return path.join(/* turbopackIgnore: true */ PATHS.graph, `${kind}.${deviceId}.jsonl`);
 }
 
 /** Every device's file for one ledger, by name — sync-tool leftovers
@@ -158,7 +158,7 @@ function deviceFiles(kind: LedgerKind): string[] {
 			.readdirSync(PATHS.graph)
 			.filter((name) => pattern.test(name))
 			.sort()
-			.map((name) => path.join(PATHS.graph, name));
+			.map((name) => path.join(/* turbopackIgnore: true */ PATHS.graph, name));
 	} catch {
 		return []; // no graph dir yet
 	}

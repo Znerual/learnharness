@@ -115,7 +115,7 @@ export function wrapGraphStore<S extends GraphStore>(inner: S, ctx: AdapterConte
 		intentFirst(inner, key, () => {
 			noteFormat();
 			const file = ledgerFile(kind, ctx.deviceId());
-			ctx.sink.noteLedgerAppendedSync(file, sizeOf(join(ctx.dataDir, file)));
+			ctx.sink.noteLedgerAppendedSync(file, sizeOf(join(/* turbopackIgnore: true */ ctx.dataDir, file)));
 		});
 	const sources = <K extends "upsertSource" | "deleteSources" | "appendSourceUsage">(key: K): S[K] =>
 		intentFirst(inner, key, () => {

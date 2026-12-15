@@ -71,7 +71,7 @@ export async function unzipPicked(archive: string, into: string, names: readonly
 			const local = await readAt(file, entry.localHeader, 30);
 			if (local.readUInt32LE(0) !== 0x04034b50) throw new Error("Broken zip entry");
 			const start = entry.localHeader + 30 + local.readUInt16LE(26) + local.readUInt16LE(28);
-			const target = path.join(into, path.posix.basename(entry.name));
+			const target = path.join(/* turbopackIgnore: true */ into, path.posix.basename(entry.name));
 			const source = createReadStream(archive, { start, end: start + entry.compressed - 1 });
 			if (entry.method === 8) await pipeline(source, createInflateRaw(), createWriteStream(target));
 			else await pipeline(source, createWriteStream(target));

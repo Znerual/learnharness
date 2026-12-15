@@ -86,7 +86,7 @@ function walk(root: string, skip: (rel: string) => boolean = () => false): strin
 		for (const e of entries.sort((a, b) => a.name.localeCompare(b.name))) {
 			const r = rel ? `${rel}/${e.name}` : e.name;
 			if (e.name === ".stversions" || e.name === ".stfolder" || skip(r)) continue;
-			if (e.isDirectory()) visit(path.join(dir, e.name), r);
+			if (e.isDirectory()) visit(path.join(/* turbopackIgnore: true */ dir, e.name), r);
 			else if (e.isFile()) out.push(r);
 		}
 	};
@@ -107,7 +107,7 @@ function isObject(v: unknown): v is Record<string, unknown> {
 }
 
 function inside(parent: string, child: string): boolean {
-	const rel = path.relative(path.resolve(parent), path.resolve(child));
+	const rel = path.relative(path.resolve(/* turbopackIgnore: true */ parent), path.resolve(/* turbopackIgnore: true */ child));
 	return rel === "" || (!rel.startsWith("..") && !path.isAbsolute(rel));
 }
 
@@ -151,7 +151,7 @@ function inventory(p: MigrationPaths): Inventory {
 			const original = (c[1] as string) + (c[2] ?? "");
 			if (dir === "chats" && c[2] === ".json" && ID_RE.test(c[1] as string)) {
 				const orig = `chats/${original}`;
-				const promotable = !present.has(orig) && isObject(readJson(path.join(p.dataDir, f)));
+				const promotable = !present.has(orig) && isObject(readJson(path.join(/* turbopackIgnore: true */ p.dataDir, f)));
 				conflicts.push({ path: f, kind: "session", action: present.has(orig) ? "keep" : promotable ? "promote" : "set-aside" });
 			} else if (dir === "graph" && c[2] === ".jsonl" && (BASE_LEDGERS as readonly string[]).includes(c[1] as string)) {
 				conflicts.push({ path: f, kind: "base-ledger", action: "merge-lines" });
@@ -160,7 +160,7 @@ function inventory(p: MigrationPaths): Inventory {
 		}
 		if (TORN_RE.test(base)) continue;
 		if (/^chats\/[^/]+\.json$/.test(f) || /^jobs\/[^/]+\.json$/.test(f)) {
-			const parsed = readJson(path.join(p.dataDir, f));
+			const parsed = readJson(path.join(/* turbopackIgnore: true */ p.dataDir, f));
 			if (!isObject(parsed)) {
 				unreadable.push(f);
 				continue;
@@ -171,7 +171,7 @@ function inventory(p: MigrationPaths): Inventory {
 			} else jobs.push(f);
 		}
 	}
-	const format = readJson(path.join(p.dataDir, "graph", "format.json"));
+	const format = readJson(path.join(/* turbopackIgnore: true */ p.dataDir, "graph", "format.json"));
 	const graphFormat = isObject(format) && typeof format.version === "number" && Number.isInteger(format.version) ? format.version : null;
 	if (graphFormat !== null && graphFormat > CURRENT_GRAPH_FORMAT_VERSION) newer.push("graph/format.json");
 	const hasGraphData = files.some((f) => /^graph\/[^/]+\.jsonl$/.test(f) || f === "graph/sources.json" || f === "graph/format.json");
@@ -195,7 +195,7 @@ interface Step {
 }
 
 function moveAside(c: Ctx, rel: string, from: string): void {
-	moveFile(from, freePath(path.join(c.setAsideDir, rel)));
+	moveFile(from, freePath(path.join(/* turbopackIgnore: true */ c.setAsideDir, rel)));
 }
 
 function legacyLocalPending(p: MigrationPaths): { from: string; to: string; stale: boolean }[] {
@@ -222,10 +222,10 @@ const STEPS: Step[] = [
 		title: "Move prompt switches next to the prompt files",
 		plan: ({ p }) => (promptSwitchesIn(p) ? ["prompts/switches.json"] : []),
 		run(c) {
-			const settingsFile = path.join(c.p.localDir, "settings.json");
+			const settingsFile = path.join(/* turbopackIgnore: true */ c.p.localDir, "settings.json");
 			const settings = readJson(settingsFile);
 			if (!isObject(settings) || !isObject(settings.agent) || !isObject(settings.agent.prompts)) return;
-			const switchesFile = path.join(c.p.dataDir, "prompts", "switches.json");
+			const switchesFile = path.join(/* turbopackIgnore: true */ c.p.dataDir, "prompts", "switches.json");
 			const current = readJson(switchesFile);
 			const merged: Record<string, boolean> = {};
 			if (isObject(current)) for (const [k, v] of Object.entries(current)) if (typeof v === "boolean") merged[k] = v;
@@ -241,7 +241,7 @@ const STEPS: Step[] = [
 		title: "Set aside torn writes, unreadable records and files no build reads any more",
 		plan: ({ inv }) => strayFiles(inv),
 		run(c) {
-			for (const f of strayFiles(c.inv)) moveAside(c, f, path.join(c.p.dataDir, f));
+			for (const f of strayFiles(c.inv)) moveAside(c, f, path.join(/* turbopackIgnore: true */ c.p.dataDir, f));
 		},
 	},
 	{
@@ -249,18 +249,18 @@ const STEPS: Step[] = [
 		title: "Sort Syncthing conflict copies",
 		plan: ({ inv }) => inv.conflicts.filter((x) => x.action !== "keep").map((x) => x.path),
 		run(c) {
-			const conflictsDir = path.join(c.p.localDir, "conflicts");
+			const conflictsDir = path.join(/* turbopackIgnore: true */ c.p.localDir, "conflicts");
 			for (const item of scanConflicts(c.p)) {
-				const file = path.join(c.p.dataDir, item.path);
+				const file = path.join(/* turbopackIgnore: true */ c.p.dataDir, item.path);
 				if (item.action === "keep") continue;
 				if (item.action === "promote") {
 					const base = path.posix.basename(item.path);
 					const m = CONFLICT_RE.exec(base) as RegExpExecArray;
-					fs.renameSync(file, path.join(path.dirname(file), `${m[1]}.json`));
+					fs.renameSync(file, path.join(/* turbopackIgnore: true */ path.dirname(file), `${m[1]}.json`));
 					continue;
 				}
 				if (item.action === "merge-lines") mergeLedgerLines(c.p, item.path);
-				moveFile(file, freePath(path.join(conflictsDir, item.path)));
+				moveFile(file, freePath(path.join(/* turbopackIgnore: true */ conflictsDir, item.path)));
 			}
 		},
 	},
@@ -271,7 +271,7 @@ const STEPS: Step[] = [
 		run(c) {
 			const inv = inventory(c.p);
 			if (!inv.hasGraphData || (inv.graphFormat ?? 1) >= CURRENT_GRAPH_FORMAT_VERSION) return;
-			writeFileAtomic(path.join(c.p.dataDir, "graph", "format.json"), JSON.stringify({ version: CURRENT_GRAPH_FORMAT_VERSION }, null, "\t") + "\n");
+			writeFileAtomic(path.join(/* turbopackIgnore: true */ c.p.dataDir, "graph", "format.json"), JSON.stringify({ version: CURRENT_GRAPH_FORMAT_VERSION }, null, "\t") + "\n");
 		},
 	},
 	{
@@ -280,7 +280,7 @@ const STEPS: Step[] = [
 		plan: ({ p, inv }) => inv.jobs.filter((f) => ownerless(p, f)),
 		run(c) {
 			for (const f of inventory(c.p).jobs.filter((x) => ownerless(c.p, x))) {
-				const file = path.join(c.p.dataDir, f);
+				const file = path.join(/* turbopackIgnore: true */ c.p.dataDir, f);
 				const job = readJson(file) as Record<string, unknown>;
 				writeFileAtomic(file, JSON.stringify({ ...job, deviceId: c.device.id, deviceName: c.device.name }, null, "\t"));
 			}
@@ -290,14 +290,14 @@ const STEPS: Step[] = [
 
 /** A job a build stopped in the middle of has no owning device, so every other device would read it as its own. */
 function ownerless(p: MigrationPaths, f: string): boolean {
-	const job = readJson(path.join(p.dataDir, f));
+	const job = readJson(path.join(/* turbopackIgnore: true */ p.dataDir, f));
 	return isObject(job) && job.status === "running" && job.deviceId === undefined;
 }
 
 /** The settings record that still holds the switches: the device-local one, or the legacy one the split step is about to move there. */
 function promptSwitchesIn(p: MigrationPaths): boolean {
-	const local = path.join(p.localDir, "settings.json");
-	const settings = readJson(fs.existsSync(local) ? local : path.join(p.dataDir, "settings.json"));
+	const local = path.join(/* turbopackIgnore: true */ p.localDir, "settings.json");
+	const settings = readJson(fs.existsSync(local) ? local : path.join(/* turbopackIgnore: true */ p.dataDir, "settings.json"));
 	return isObject(settings) && isObject(settings.agent) && isObject(settings.agent.prompts);
 }
 
@@ -320,11 +320,11 @@ function scanConflicts(p: MigrationPaths): ConflictItem[] {
 /** Adds the lines the shared ledger lacks, in the copy's order (a ledger is a set of JSON lines). */
 function mergeLedgerLines(p: MigrationPaths, conflictRel: string): void {
 	const m = CONFLICT_RE.exec(path.posix.basename(conflictRel)) as RegExpExecArray;
-	const mainFile = path.join(p.dataDir, "graph", `${m[1]}.jsonl`);
+	const mainFile = path.join(/* turbopackIgnore: true */ p.dataDir, "graph", `${m[1]}.jsonl`);
 	const main = fs.existsSync(mainFile) ? fs.readFileSync(mainFile, "utf-8") : "";
 	const have = new Set(main.split("\n").filter((l) => l.trim()));
 	const extra = fs
-		.readFileSync(path.join(p.dataDir, conflictRel), "utf-8")
+		.readFileSync(path.join(/* turbopackIgnore: true */ p.dataDir, conflictRel), "utf-8")
 		.split("\n")
 		.filter((l) => l.trim() && !have.has(l));
 	if (extra.length === 0) return;
@@ -376,7 +376,7 @@ interface Journal {
 	finishedAt?: string;
 }
 
-const journalFile = (p: MigrationPaths) => path.join(p.localDir, "migration", "journal.json");
+const journalFile = (p: MigrationPaths) => path.join(/* turbopackIgnore: true */ p.localDir, "migration", "journal.json");
 
 export function readJournal(p: MigrationPaths): Journal | null {
 	const j = readJson(journalFile(p));
@@ -395,17 +395,17 @@ function takeBackup(p: MigrationPaths, final: string, hook?: () => void): void {
 	const tmp = `${final}.partial`;
 	fs.rmSync(tmp, { recursive: true, force: true });
 	for (const f of walk(p.dataDir, BACKUP_SKIP)) {
-		const to = path.join(tmp, "data", f);
+		const to = path.join(/* turbopackIgnore: true */ tmp, "data", f);
 		fs.mkdirSync(path.dirname(to), { recursive: true });
-		fs.copyFileSync(path.join(p.dataDir, f), to);
+		fs.copyFileSync(path.join(/* turbopackIgnore: true */ p.dataDir, f), to);
 	}
 	for (const name of ["settings.json", "positions.json", "render-settings.json", "device.json"]) {
 		const from = path.join(/* turbopackIgnore: true */ p.localDir, name);
 		if (!fs.existsSync(/* turbopackIgnore: true */ from)) continue;
-		fs.mkdirSync(path.join(tmp, "local"), { recursive: true });
-		fs.copyFileSync(from, path.join(tmp, "local", name));
+		fs.mkdirSync(path.join(/* turbopackIgnore: true */ tmp, "local"), { recursive: true });
+		fs.copyFileSync(from, path.join(/* turbopackIgnore: true */ tmp, "local", name));
 	}
-	fs.mkdirSync(path.join(tmp, "data"), { recursive: true });
+	fs.mkdirSync(path.join(/* turbopackIgnore: true */ tmp, "data"), { recursive: true });
 	hook?.();
 	fs.renameSync(tmp, final);
 }
@@ -427,8 +427,8 @@ export function upgradeDataFolder(p: MigrationPaths, o: UpgradeOptions): Upgrade
 	if (!before.needed && !resumable) return { report: before, ran: [], backupDir: null, setAsideDir: null };
 
 	const runId = resumable ? (prior as Journal).runId : stamp(now());
-	const backupDir = path.join(p.localDir, "backups", `migration-${runId}`);
-	const setAsideDir = path.join(p.localDir, "migration", "set-aside", runId);
+	const backupDir = path.join(/* turbopackIgnore: true */ p.localDir, "backups", `migration-${runId}`);
+	const setAsideDir = path.join(/* turbopackIgnore: true */ p.localDir, "migration", "set-aside", runId);
 	const journal: Journal = resumable
 		? (prior as Journal)
 		: { version: 1, runId, startedAt: now().toISOString(), backupDir, backupDone: false, steps: {} };

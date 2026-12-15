@@ -389,7 +389,7 @@ function deleteChat(id: string): boolean {
 		fs.unlinkSync(chatFile(id));
 		// Its conflict copies go with it — set aside, never deleted (owner, 2026-10-30).
 		try {
-			for (const copy of listConflicts(id)) setAside(path.join(PATHS.chats, copy.file), copy.file);
+			for (const copy of listConflicts(id)) setAside(path.join(/* turbopackIgnore: true */ PATHS.chats, copy.file), copy.file);
 		} catch (err) {
 			console.error(`[chat ${id}] could not set its conflict copies aside:`, err);
 		}
@@ -432,7 +432,7 @@ function listConflicts(id: string): ChatConflict[] {
 	}
 	return names.flatMap((file) => {
 		try {
-			const record = JSON.parse(fs.readFileSync(path.join(PATHS.chats, file), "utf-8")) as Partial<ChatRecord>;
+			const record = JSON.parse(fs.readFileSync(path.join(/* turbopackIgnore: true */ PATHS.chats, file), "utf-8")) as Partial<ChatRecord>;
 			return [{ file, updatedAt: String(record.updatedAt ?? ""), messageCount: Array.isArray(record.messages) ? record.messages.length : 0 }];
 		} catch {
 			return []; // unreadable copy: nothing the learner can pick
@@ -442,7 +442,7 @@ function listConflicts(id: string): ChatConflict[] {
 
 /** Move a file into the device-local conflicts folder (never deleted). */
 function setAside(from: string, name: string): void {
-	moveFile(from, path.join(CONFLICTS_DIR, name));
+	moveFile(from, path.join(/* turbopackIgnore: true */ CONFLICTS_DIR, name));
 }
 
 /**
@@ -455,9 +455,9 @@ function resolveConflict(id: string, keep: string): boolean {
 	if (keep !== "current" && !copies.includes(keep)) return false;
 	if (keep !== "current") {
 		setAside(chatFile(id), `${id}.replaced-${new Date().toISOString().replace(/[:.]/g, "-")}.json`);
-		fs.renameSync(path.join(PATHS.chats, keep), chatFile(id));
+		fs.renameSync(path.join(/* turbopackIgnore: true */ PATHS.chats, keep), chatFile(id));
 	}
-	for (const copy of copies) if (copy !== keep) setAside(path.join(PATHS.chats, copy), copy);
+	for (const copy of copies) if (copy !== keep) setAside(path.join(/* turbopackIgnore: true */ PATHS.chats, copy), copy);
 	emit("chats-changed", {});
 	return true;
 }

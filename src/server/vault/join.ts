@@ -151,16 +151,16 @@ export async function joinWithExistingData(o: {
 			keep.set(file, 0);
 			continue;
 		}
-		const local = readFileSync(join(host.root, file));
+		const local = readFileSync(join(/* turbopackIgnore: true */ host.root, file));
 		if (local.length >= theirs.length && local.subarray(0, theirs.length).equals(theirs)) keep.set(file, theirs.length);
 	}
 
 	const moving = files.filter((f) => !keep.has(f));
 	if (moving.length > 0) {
 		const base = `pre-vault-${dateStamp(o.now?.() ?? new Date())}`;
-		let dir = join(host.localDir, base);
-		for (let i = 2; existsSync(dir); i++) dir = join(host.localDir, `${base}-${i}`);
-		for (const f of moving) moveFile(join(host.root, f), join(dir, f));
+		let dir = join(/* turbopackIgnore: true */ host.localDir, base);
+		for (let i = 2; existsSync(dir); i++) dir = join(/* turbopackIgnore: true */ host.localDir, `${base}-${i}`);
+		for (const f of moving) moveFile(join(/* turbopackIgnore: true */ host.root, f), join(/* turbopackIgnore: true */ dir, f));
 		result.movedAside = moving;
 		result.preVaultDir = dir;
 	}
@@ -168,7 +168,7 @@ export async function joinWithExistingData(o: {
 	// Own ledgers that exist in the vault but not (validly) locally: rebuild them from the vault.
 	for (const [file, bytes] of vaultOwn) {
 		if (keep.has(file) || bytes.length === 0) continue;
-		const p = join(host.root, file);
+		const p = join(/* turbopackIgnore: true */ host.root, file);
 		mkdirSync(dirname(p), { recursive: true });
 		writeFileSync(p, bytes);
 		await o.engine.adoptLedgerPushed(file, bytes.length);

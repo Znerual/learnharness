@@ -37,7 +37,7 @@ export interface SyncHost {
 }
 
 function safeJoin(root: string, path: string): string {
-	const p = join(root, path);
+	const p = join(/* turbopackIgnore: true */ root, path);
 	const rel = relative(root, p);
 	if (rel.startsWith("..") || rel.split(sep).includes("..")) throw new Error(`path escapes the data folder: ${path}`);
 	return p;
@@ -111,7 +111,7 @@ export class FsHost implements SyncHost {
 				return;
 			}
 			for (const e of entries) {
-				const p = join(dir, e.name);
+				const p = join(/* turbopackIgnore: true */ dir, e.name);
 				if (e.isDirectory()) await walk(p);
 				else out.push(relative(this.root, p).split(sep).join("/"));
 			}

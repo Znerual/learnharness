@@ -113,7 +113,7 @@ export class LearnHarnessHost extends FsHost {
 		await super.deleteDocument(path);
 		const chat = /^chats\/([A-Za-z0-9_-]+)\.json$/.exec(path);
 		if (!chat) return;
-		const dir = join(this.root, "chats");
+		const dir = join(/* turbopackIgnore: true */ this.root, "chats");
 		let names: string[] = [];
 		try {
 			names = readdirSync(dir).filter((f) => f.startsWith(`${chat[1]}.sync-conflict-`) && f.endsWith(".json"));
@@ -121,8 +121,8 @@ export class LearnHarnessHost extends FsHost {
 			return;
 		}
 		for (const name of names) {
-			mkdirSync(join(this.localDir, "conflicts"), { recursive: true });
-			renameSync(join(dir, name), join(this.localDir, "conflicts", name));
+			mkdirSync(join(/* turbopackIgnore: true */ this.localDir, "conflicts"), { recursive: true });
+			renameSync(join(/* turbopackIgnore: true */ dir, name), join(/* turbopackIgnore: true */ this.localDir, "conflicts", name));
 		}
 	}
 
@@ -140,7 +140,7 @@ export class LearnHarnessHost extends FsHost {
 		super.applied(changes);
 		const jobChatId = (path: string): string | undefined => {
 			try {
-				const chatId = (JSON.parse(readFileSync(join(this.root, path), "utf8")) as { chatId?: unknown }).chatId;
+				const chatId = (JSON.parse(readFileSync(join(/* turbopackIgnore: true */ this.root, path), "utf8")) as { chatId?: unknown }).chatId;
 				return typeof chatId === "string" ? chatId : undefined;
 			} catch {
 				return undefined;

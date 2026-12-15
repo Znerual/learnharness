@@ -73,7 +73,7 @@ function markdownFiles(dir: string): string[] {
 		return [];
 	}
 	return entries.flatMap((e) => {
-		const full = path.join(dir, e.name);
+		const full = path.join(/* turbopackIgnore: true */ dir, e.name);
 		if (e.isDirectory()) return markdownFiles(full);
 		return e.isFile() && e.name.toLowerCase().endsWith(".md") ? [full] : [];
 	});
@@ -97,7 +97,7 @@ export function writeObsidianExport(vault: string): ObsidianExportStats {
 	const stats: ObsidianExportStats = { written: 0, unchanged: 0, deleted: 0 };
 	const keep = new Set<string>();
 	for (const file of files) {
-		const full = path.join(vault, file.relPath);
+		const full = path.join(/* turbopackIgnore: true */ vault, file.relPath);
 		keep.add(full);
 		let current: string | null = null;
 		try {
@@ -113,7 +113,7 @@ export function writeObsidianExport(vault: string): ObsidianExportStats {
 		fs.writeFileSync(full, file.content, "utf-8");
 		stats.written++;
 	}
-	for (const file of markdownFiles(path.join(vault, OBSIDIAN_EXPORT_DIR))) {
+	for (const file of markdownFiles(path.join(/* turbopackIgnore: true */ vault, OBSIDIAN_EXPORT_DIR))) {
 		if (keep.has(file) || !isExportedNote(file)) continue;
 		fs.rmSync(file);
 		stats.deleted++;

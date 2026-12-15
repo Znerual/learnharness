@@ -37,7 +37,7 @@ import { removeLeftoverTemps, writeFileAtomicSync } from "./atomic-write.ts";
 
 /** Absolute path for an override file (unchecked — validate first). */
 function overrideFileFor(segmentPath: string): string {
-	return path.join(PROMPTS_OVERRIDE_DIR, ...segmentPath.split("/"));
+	return path.join(/* turbopackIgnore: true */ PROMPTS_OVERRIDE_DIR, ...segmentPath.split("/"));
 }
 
 /** The store adapter (core/ports.ts). */
@@ -53,7 +53,7 @@ export const promptOverrides: PromptOverrideStore = {
 			}
 			for (const entry of entries) {
 				const rel = prefix ? `${prefix}/${entry.name}` : entry.name;
-				if (entry.isDirectory()) walk(path.join(dir, entry.name), rel);
+				if (entry.isDirectory()) walk(path.join(/* turbopackIgnore: true */ dir, entry.name), rel);
 				else if (entry.isFile() && entry.name.endsWith(".md") && isValidSegmentPath(rel)) out.push(rel);
 			}
 		};

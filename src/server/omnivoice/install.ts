@@ -41,7 +41,7 @@ const run = promisify(execFile);
 
 /** The engine folder. A function, so tests can move PATHS.local first. */
 export function omniVoiceDir(): string {
-	return path.join(PATHS.local, "omnivoice");
+	return path.join(/* turbopackIgnore: true */ PATHS.local, "omnivoice");
 }
 
 export type OmniVoiceInstallState = "missing" | "downloading" | "ready" | "failed";
@@ -109,7 +109,7 @@ async function fileSize(file: string): Promise<number | null> {
 }
 
 export async function omniVoiceInstalled(): Promise<boolean> {
-	const raw = await readFile(path.join(omniVoiceDir(), "installed.json"), "utf8").catch(() => null);
+	const raw = await readFile(path.join(/* turbopackIgnore: true */ omniVoiceDir(), "installed.json"), "utf8").catch(() => null);
 	if (!raw) return false;
 	try {
 		const marker = JSON.parse(raw) as { release?: string; revision?: string };
@@ -159,15 +159,15 @@ async function install(files: OmniVoiceFile[]): Promise<void> {
 		if (g.progress) g.progress.done += file.bytes;
 	}
 	await writeFile(
-		path.join(dir, "installed.json"),
+		path.join(/* turbopackIgnore: true */ dir, "installed.json"),
 		JSON.stringify({ release: OMNIVOICE_RELEASE, revision: OMNIVOICE_MODEL_REVISION, model: OMNIVOICE_MODEL_DIR, at: new Date().toISOString() }, null, "\t") + "\n",
 	);
 }
 
 async function fetchFile(dir: string, file: OmniVoiceFile): Promise<void> {
-	const target = path.join(dir, file.path);
+	const target = path.join(/* turbopackIgnore: true */ dir, file.path);
 	// An unpacked archive is done once its folder has its marker (two wheels share one folder).
-	const marker = file.extractTo ? path.join(dir, file.extractTo, `.complete-${path.basename(file.path)}`) : null;
+	const marker = file.extractTo ? path.join(/* turbopackIgnore: true */ dir, file.extractTo, `.complete-${path.basename(file.path)}`) : null;
 	if (marker) {
 		if ((await fileSize(marker)) !== null) return;
 	} else if ((await fileSize(target)) === file.bytes) {
@@ -195,7 +195,7 @@ async function fetchFile(dir: string, file: OmniVoiceFile): Promise<void> {
 	}
 	await rename(part, target);
 	if (file.extractTo && marker) {
-		const into = path.join(dir, file.extractTo);
+		const into = path.join(/* turbopackIgnore: true */ dir, file.extractTo);
 		if (file.pick) {
 			await mkdir(into, { recursive: true });
 			await unzipPicked(target, into, file.pick);
@@ -211,7 +211,7 @@ async function fetchFile(dir: string, file: OmniVoiceFile): Promise<void> {
 
 async function extract(archive: string, into: string): Promise<void> {
 	// Windows: the system's bsdtar (System32), not a Git or MSYS tar that may come first on PATH.
-	const tar = process.platform === "win32" ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
+	const tar = process.platform === "win32" ? path.join(/* turbopackIgnore: true */ process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe") : "tar";
 	await run(tar, ["-xf", archive, "-C", into], { windowsHide: true, maxBuffer: 16 * 1024 * 1024 });
 }
 

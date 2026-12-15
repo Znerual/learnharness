@@ -263,16 +263,16 @@ export class ChainSync {
 	}
 
 	private get dir(): string {
-		return join(this.o.stateDir, "chains");
+		return join(/* turbopackIgnore: true */ this.o.stateDir, "chains");
 	}
 	private get statePath(): string {
-		return join(this.dir, "state.json");
+		return join(/* turbopackIgnore: true */ this.dir, "state.json");
 	}
 	private shadowPath(chain: string): string {
-		return join(this.dir, "shadow", createHash("sha256").update(chain).digest("hex"));
+		return join(/* turbopackIgnore: true */ this.dir, "shadow", createHash("sha256").update(chain).digest("hex"));
 	}
 	private pendingPath(recordId: string): string {
-		return join(this.dir, "pending", recordId);
+		return join(/* turbopackIgnore: true */ this.dir, "pending", recordId);
 	}
 
 	async init(): Promise<void> {
@@ -406,7 +406,7 @@ export class ChainSync {
 			if (ref) ref.seq = c.seq;
 			return;
 		}
-		await mkdir(join(this.dir, "pending"), { recursive: true });
+		await mkdir(join(/* turbopackIgnore: true */ this.dir, "pending"), { recursive: true });
 		await writeFileAtomic(this.pendingPath(c.recordId), body);
 		this.state.pending = this.state.pending.filter((p) => !(p.chain === parsed.chain && p.slot === parsed.slot));
 		this.state.pending.push({
