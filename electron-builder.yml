@@ -9,8 +9,32 @@
 #   - signed + notarized since 2026-10-08 (Developer ID Application cert in
 #     the login keychain; notary credentials in the LH_NOTARY keychain
 #     profile; the profile + team env vars are baked into desktop:dist).
-appId: com.learnharness.LearnHarness
-productName: LearnHarness
+# INSTALL IDENTITY (owner, 2026-11-18; docs/adr/0008): the fork is its own
+# program, "LearnHarness Vault". Upstream and the fork builds up to 0.6.2104
+# are com.learnharness.LearnHarness / "LearnHarness" / package "learnharness";
+# a fork build with that identity overwrote an upstream install without
+# asking and shared its data folder. This build installs beside such an
+# install, then moves the data and removes it with the learner's consent
+# (electron/original-install.cjs, original-migrate.cjs).
+#   appId        the same as the Android app's applicationId
+#   productName  the userData folder, the .app, the Windows .exe, /opt/<name>
+#   name         (extraMetadata) the per-user NSIS folder
+#                %LOCALAPPDATA%\Programs\<name>, the deb package, the Linux
+#                executable and desktop file. app-builder-lib takes these from
+#                package.json "name", not from productName; with the old name
+#                the installer would write into the old program's folder.
+# electron/identity-handover.cjs in the 0.6.2104 build has these paths baked
+# in; tests/own-identity.test.ts keeps the three values and the paths equal.
+# Installer FILE names stay "LearnHarness-<version>-..." (artifactName
+# below): the update feed, the release check and the website name them.
+appId: io.github.znerual.learnharness
+productName: LearnHarness Vault
+extraMetadata:
+  name: learnharness-vault
+  # The deb's /usr/share/applications/<desktopName> (and Electron's app_id).
+  # package.json says learnharness.desktop; with that name the deb would
+  # carry a file the old package owns, and dpkg refuses the install.
+  desktopName: learnharness-vault.desktop
 directories:
   output: dist
 # Icons (owner ruling, 2026-10-13) — per-platform sources in build/:
@@ -125,6 +149,7 @@ mac:
     - target: zip
       arch:
         - arm64
+  artifactName: "LearnHarness-${version}-${arch}-mac.${ext}"
   # Locale trim (payload wave, 2026-09-24): English-only app — cuts
   # every non-en .lproj from the frameworks (the STT/mic entitlements
   # don't depend on locales). Revisit only if localization ever lands.
@@ -146,6 +171,7 @@ mac:
   # codesign --verify --deep / spctl --assess / stapler validate.
   notarize: true
 dmg:
+  artifactName: "LearnHarness-${version}-${arch}.${ext}"
   title: "${productName} ${version}"
   # Owner artwork: 540×380 at 1×; the sibling background@2x.png is
   # combined into a Retina TIFF by dmg-builder. Centres use 1× coordinates.
@@ -166,7 +192,7 @@ win:
     - target: nsis
       arch:
         - x64
-  artifactName: "${productName}-${version}-${arch}-setup.${ext}"
+  artifactName: "LearnHarness-${version}-${arch}-setup.${ext}"
   # Unsigned Windows release (owner ruling): preserve icon/version metadata,
   # skip signing, and do not require a publisher signature for updates.
   signExecutable: false
@@ -183,7 +209,7 @@ linux:
     - target: deb
       arch:
         - x64
-  artifactName: "${productName}-${version}-${arch}.${ext}"
+  artifactName: "LearnHarness-${version}-${arch}.${ext}"
   category: Education
   # Match Electron's app_id/WM_CLASS to the installed desktop launcher.
   syncDesktopName: true

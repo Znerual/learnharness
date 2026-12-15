@@ -115,7 +115,7 @@ npx electron-builder --linux "${targets[@]}" --x64 --publish never "${meta[@]}"
 
 unpacked="dist/linux-unpacked"
 node scripts/smoke-provider-runtime.mjs --standalone "$unpacked/resources/server/standalone"
-node scripts/smoke-provider-runtime.mjs --standalone "$unpacked/resources/server/standalone" --runtime "$unpacked/learnharness"
+node scripts/smoke-provider-runtime.mjs --standalone "$unpacked/resources/server/standalone" --runtime "$unpacked/learnharness-vault"
 
 # ── check what was packaged ───────────────────────────────────────────────────
 check="$(mktemp -d)"

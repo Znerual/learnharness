@@ -1,0 +1,15 @@
+{
+	"id": "chat_mwmnaib2_64ce436e",
+	"title": "Relational model",
+	"createdAt": "2026-11-18T21:40:22.190Z",
+	"updatedAt": "2026-11-18T21:40:22.192Z",
+	"messages": [
+		{
+			"id": "msg_fx3",
+			"role": "user",
+			"content": "Explain keys.",
+			"timestamp": 1790000000003
+		}
+	],
+	"version": 2
+}

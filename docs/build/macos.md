@@ -89,7 +89,7 @@ release notes.
 
 ## Your data
 
-Sessions, notes, settings and API keys are stored in `~/Library/Application Support/LearnHarness`.
+Sessions, notes, settings and API keys are stored in `~/Library/Application Support/LearnHarness Vault`.
 Replacing the app does not touch that folder.
 
 ## Troubleshooting
@@ -109,5 +109,5 @@ Replacing the app does not touch that folder.
 ## Uninstall
 
 Drag LearnHarness from Applications to the Trash. Delete `~/learnharness-vault-mac` to remove the
-build checkout. Delete `~/Library/Application Support/LearnHarness` only if you also want to
+build checkout. Delete `~/Library/Application Support/LearnHarness Vault` only if you also want to
 remove your data; with a vault account, your records stay in the vault.

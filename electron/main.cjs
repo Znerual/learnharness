@@ -37,13 +37,15 @@ const { createKeyStorageService, attachKeyStorageChild } = require("./keystorage
 const { changelogUrlFor, fetchChanges } = require("./changelog.cjs");
 const { findSuccessor, startSuccessor } = require("./identity-handover.cjs");
 const { verifySignature, verifyUpdate } = require("./update-signature.cjs");
+const originalInstall = require("./original-install.cjs");
+const { runOriginalFlow } = require("./original-flow.cjs");
 const { passkeyHost, createPasskeyCeremony, attachPasskeyChild } = require("./passkey-window.cjs");
 const { desktopAPIHeaders } = require("./desktop-api.cjs");
 const { repointDesktopEntries } = require("./desktop-entry.cjs");
 const { registerUIPreferences } = require("./ui-preferences.cjs");
 const { openWebSubscriptionBrowser } = require("./web-subscription-browser.cjs");
 const { randomBytes } = require("node:crypto");
-const { spawn } = require("node:child_process");
+const { spawn, spawnSync } = require("node:child_process");
 const fs = require("node:fs");
 const http = require("node:http");
 const net = require("node:net");
@@ -53,7 +55,7 @@ const path = require("node:path");
 // renderer owns the number; this is the IPC widen target).
 const SIDEBAR_AUTOCLOSE = 928;
 
-const PRODUCT_NAME = "LearnHarness";
+const PRODUCT_NAME = "LearnHarness Vault";
 
 // Build-time settings (electron-builder -c.extraMetadata.learnharnessBuild.*), for test builds:
 //   vaultUrl    the vault server, used when LH_VAULT_URL is not set in the environment
@@ -72,12 +74,12 @@ const BUILD = (() => {
 })();
 if (!process.env.LH_VAULT_URL && typeof BUILD.vaultUrl === "string" && BUILD.vaultUrl) process.env.LH_VAULT_URL = BUILD.vaultUrl;
 
-// APP NAME → userData (owner, 2026-10-10): the Application Support dir is
-// exactly "LearnHarness" in dev AND packaged. Packaged Electron would
+// APP NAME → userData (owner, 2026-10-10; own identity 2026-11-18): the
+// Application Support dir is exactly "LearnHarness Vault" in dev AND packaged. Packaged Electron would
 // otherwise derive it from package.json "name" (now lowercase
 // "learnharness"), and productName metadata alone doesn't reach app.name.
 // Must run before the LH_DEV_URL suffix below — dev becomes
-// "LearnHarness-dev".
+// "LearnHarness Vault-dev".
 app.setName(PRODUCT_NAME);
 const AUTH_FILE = () => path.join(app.getPath("userData"), "auth.json");
 const DATA_DIR = () => path.join(app.getPath("userData"), "data");
@@ -199,6 +201,204 @@ function handOverToSuccessor() {
 		return started;
 	} catch {
 		return false;
+	}
+}
+
+// ── The original install (docs/adr/0008, docs/original-install-migration.md) ──
+// This program installs beside "LearnHarness" (upstream, or a fork build up
+// to 0.6.2104). At start it offers to copy that install's data and to remove
+// its program; Settings → General keeps both actions available afterwards.
+
+/** Outside effects for electron/original-install.cjs. */
+function originalDeps() {
+	let ownAppImage = null;
+	try {
+		if (process.env.APPIMAGE) ownAppImage = fs.realpathSync(process.env.APPIMAGE);
+	} catch {
+		ownAppImage = null;
+	}
+	return {
+		platform: process.platform,
+		env: process.env,
+		home: require("node:os").homedir(),
+		fs,
+		ownAppImage,
+		kill: (pid, signal) => process.kill(pid, signal),
+		sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+		trash: (file) => shell.trashItem(file),
+		// Synchronous on purpose: these run before the window exists, or behind a modal dialog.
+		// Ten minutes: pkexec waits for the administrator password.
+		run: (command, args) => {
+			try {
+				const r = spawnSync(command, args, { encoding: "utf8", windowsHide: true, timeout: 10 * 60 * 1000 });
+				return { status: r.error ? null : r.status, stdout: r.stdout ?? "" };
+			} catch {
+				return { status: null, stdout: "" };
+			}
+		},
+	};
+}
+
+const ORIGINAL_NAME = "the original LearnHarness";
+
+/** The flow's questions as native dialogs: electron/original-flow.cjs asks, the wording is here. */
+async function askAboutOriginal(question, details) {
+	const box = async (options, ids) => ids[(await dialog.showMessageBox({ noLink: true, title: PRODUCT_NAME, ...options })).response];
+	const programList = (programs) => programs.map((p) => `• ${p.path}`).join("\n");
+	switch (question) {
+		case "copy":
+			return box({
+				type: "question",
+				message: `Copy your data from LearnHarness${details.version ? ` ${details.version}` : ""}?`,
+				detail:
+					`${PRODUCT_NAME} found the data of ${ORIGINAL_NAME} on this computer` +
+					`${details.sessions > 0 ? ` (${details.sessions} ${details.sessions === 1 ? "session" : "sessions"})` : ""}:\n${details.dir}\n\n` +
+					`It copies your sessions, knowledge graph, settings and provider keys. The original folder stays unchanged, and ${ORIGINAL_NAME} keeps working.\n\n` +
+					`"Not now" asks again at the next start, as long as you have no sessions here.`,
+				buttons: ["Copy", "Not now", "Never ask"],
+				defaultId: 0,
+				cancelId: 1,
+			}, ["copy", "later", "never"]);
+		case "running":
+			return box({
+				type: "warning",
+				message: "Close the original LearnHarness first",
+				detail: `It is still running and has its data folder open:\n${details.dir}\n\nClose it, then choose "Try again".`,
+				buttons: ["Try again", "Not now"],
+				defaultId: 0,
+				cancelId: 1,
+			}, ["retry", "later"]);
+		case "newer":
+			await box({
+				type: "info",
+				message: "The original data is from a newer LearnHarness",
+				detail:
+					`This version of ${PRODUCT_NAME} cannot read it yet (${details.newer.map((n) => `${n.what}: format ${n.found}, this version reads up to ${n.supported}`).join("; ")}).\n\n` +
+					`Nothing was copied or changed. Update ${PRODUCT_NAME}; it offers the copy again at the next start.\n\n${details.dir}`,
+				buttons: ["OK"],
+			}, ["ok"]);
+			return "ok";
+		case "copy-failed":
+			await box({
+				type: "error",
+				message: "The data could not be copied",
+				detail: `${details.reason}\n\nThe original folder is unchanged:\n${details.dir}\n\n${PRODUCT_NAME} offers the copy again at the next start.`,
+				buttons: ["OK"],
+			}, ["ok"]);
+			return "ok";
+		case "vault-sign-in":
+			await box({
+				type: "info",
+				message: "Sign in to your vault again",
+				detail: `Your data is here. The saved vault sign-in is tied to the old app name in this computer's keyring and could not come along: sign in once more under Settings → Vault.`,
+				buttons: ["OK"],
+			}, ["ok"]);
+			return "ok";
+		case "remove":
+			return box({
+				type: "question",
+				message: `Remove the original LearnHarness${details.version ? ` ${details.version}` : ""} program?`,
+				detail:
+					`${programList(details.programs)}\n\n` +
+					(details.dir ? `Only the program is removed. Its data folder stays where it is:\n${details.dir}\n\n` : "") +
+					`"Keep" leaves both programs installed. You can remove it later under Settings → General.` +
+					(details.programs.some((p) => p.kind === "deb") ? "\n\nYour system asks for the administrator password." : ""),
+				buttons: ["Remove", "Keep"],
+				defaultId: 1,
+				cancelId: 1,
+			}, ["remove", "keep"]);
+		case "remove-failed":
+			await box({
+				type: "warning",
+				message: "The original LearnHarness could not be removed",
+				detail:
+					`${details.failed.map((f) => `• ${f.program.path}\n  ${f.reason}`).join("\n")}\n\n` +
+					`Remove it with your system's own tools, or try again under Settings → General. Your data is not affected.`,
+				buttons: ["OK"],
+			}, ["ok"]);
+			return "ok";
+		default:
+			return "later";
+	}
+}
+
+/** Before the server starts: the copy must be in place when the stores open. Packaged builds only. */
+async function offerOriginalInstall() {
+	if (!app.isPackaged || process.env.LH_DEV_URL || process.env.LH_NO_ORIGINAL_IMPORT === "1") return;
+	try {
+		const result = await runOriginalFlow({ d: originalDeps(), userData: app.getPath("userData"), ask: askAboutOriginal, log });
+		if (result.data !== "none" || result.program !== "none") log(`original install: data ${result.data}, program ${result.program}`);
+	} catch (err) {
+		log(`original install: ${err?.stack ?? err}`);
+	}
+}
+
+/** What Settings → General shows: the original's data folder and programs, as they are now. */
+function originalStatus() {
+	const d = originalDeps();
+	const dataDir = originalInstall.originalUserDataDir(d);
+	let hasData = false;
+	try {
+		hasData = !!dataDir && fs.statSync(dataDir).isDirectory();
+	} catch {
+		hasData = false;
+	}
+	const programs = originalInstall.findOriginalPrograms(d);
+	return { dataDir: hasData ? dataDir : null, programs: programs.map((p) => ({ kind: p.kind, version: p.version, path: p.path })) };
+}
+
+/** Settings → General, "Remove program": the same question and removal as at start. */
+async function removeOriginalFromSettings() {
+	const d = originalDeps();
+	const programs = originalInstall.findOriginalPrograms(d);
+	if (programs.length === 0) return { ...originalStatus(), outcome: "none" };
+	const dataDir = originalStatus().dataDir;
+	if (originalInstall.originalIsRunning(d, dataDir)) {
+		await askAboutOriginal("running", { dir: dataDir });
+		return { ...originalStatus(), outcome: "running" };
+	}
+	const version = programs.find((p) => p.version)?.version ?? null;
+	if ((await askAboutOriginal("remove", { programs, dir: dataDir, version })) !== "remove") return { ...originalStatus(), outcome: "kept" };
+	const failed = [];
+	for (const program of programs) {
+		const r = await originalInstall.removeProgram(d, program);
+		log(`original install: remove ${program.kind} ${program.path}: ${r.ok ? "done" : r.reason}`);
+		if (!r.ok) failed.push({ program, reason: r.reason });
+	}
+	if (failed.length > 0) await askAboutOriginal("remove-failed", { failed });
+	return { ...originalStatus(), outcome: failed.length > 0 ? "failed" : "removed" };
+}
+
+/** Settings → General, "Delete old data": the original's whole userData folder goes to the trash. */
+async function deleteOriginalDataFromSettings() {
+	const d = originalDeps();
+	const { dataDir, programs } = originalStatus();
+	if (!dataDir) return { ...originalStatus(), outcome: "none" };
+	if (originalInstall.originalIsRunning(d, dataDir)) {
+		await askAboutOriginal("running", { dir: dataDir });
+		return { ...originalStatus(), outcome: "running" };
+	}
+	const { response } = await dialog.showMessageBox({
+		noLink: true,
+		title: PRODUCT_NAME,
+		type: "warning",
+		message: "Move the original LearnHarness data to the trash?",
+		detail:
+			`${dataDir}\n\nThis is the data folder of ${ORIGINAL_NAME}: its sessions, knowledge graph, settings and provider keys. ` +
+			`${PRODUCT_NAME} has its own copy and does not need it.` +
+			(programs.length > 0 ? `\n\nThe original program is still installed. It starts empty after this.` : ""),
+		buttons: ["Move to trash", "Cancel"],
+		defaultId: 1,
+		cancelId: 1,
+	});
+	if (response !== 0) return { ...originalStatus(), outcome: "kept" };
+	try {
+		await shell.trashItem(dataDir);
+		log(`original install: data folder ${dataDir} moved to the trash`);
+		return { ...originalStatus(), outcome: "removed" };
+	} catch (err) {
+		log(`original install: could not trash ${dataDir} (${err?.message ?? err})`);
+		return { ...originalStatus(), outcome: "failed" };
 	}
 }
 
@@ -857,6 +1057,10 @@ async function main() {
 
 	await app.whenReady();
 
+	// Before anything reads this program's data folder: the learner may bring
+	// the original install's data in (and with it settings and the theme).
+	await offerOriginalInstall();
+
 	// Read the same record/custom theme the server uses before constructing
 	// any native window, including the external development shell.
 	// Device-local folder first (settings and imported themes live there);
@@ -1000,6 +1204,23 @@ async function main() {
 	ipcMain.handle("lh:update:check", (event) => {
 		if (!trustedAppWindows.has(BrowserWindow.fromWebContents(event.sender)) || !trustedSender(event, new URL(url).origin, BrowserWindow)) throw new Error("Untrusted desktop request.");
 		checkForUpdates({ manual: true });
+	});
+
+	// The original install, from Settings → General (the start-up flow is offerOriginalInstall).
+	const trustedOriginalRequest = (event) => {
+		if (!trustedAppWindows.has(BrowserWindow.fromWebContents(event.sender)) || !trustedSender(event, new URL(url).origin, BrowserWindow)) throw new Error("Untrusted desktop request.");
+	};
+	ipcMain.handle("lh:original:get", (event) => {
+		trustedOriginalRequest(event);
+		return originalStatus();
+	});
+	ipcMain.handle("lh:original:remove-program", (event) => {
+		trustedOriginalRequest(event);
+		return removeOriginalFromSettings();
+	});
+	ipcMain.handle("lh:original:delete-data", (event) => {
+		trustedOriginalRequest(event);
+		return deleteOriginalDataFromSettings();
 	});
 
 	// Sidebar-at-narrow-window (owner, 2026-09-17): the renderer auto-closes

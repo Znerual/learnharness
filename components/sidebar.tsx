@@ -63,6 +63,7 @@ const STORAGE_KEY = "lh:sidebar-open";
  */
 import type { ChatGPTControlBridge, NativeSubscriptionControlBridge } from "@/src/core";
 import type { UpdateState } from "@/components/settings/update-settings.tsx";
+import type { OriginalInstall } from "@/components/settings/original-install-settings.tsx";
 import { FilePathDropZone } from "@/components/file-path-drop-zone";
 import type { DesktopUIPreferences } from "@/components/ui-preferences";
 export const SIDEBAR_AUTOCLOSE = 928;
@@ -109,6 +110,10 @@ declare global {
 			/** Explicit manual check also downloads and stages available updates. */
 			checkForUpdates?: () => Promise<void>;
 			installUpdate?: () => void;
+			/** What is left of the original install, and its two removals (each asks in a system dialog). */
+			getOriginalInstall?: () => Promise<OriginalInstall>;
+			removeOriginalProgram?: () => Promise<OriginalInstall>;
+			deleteOriginalData?: () => Promise<OriginalInstall>;
 			onOpenSettings?: (cb: (section: string) => void) => () => void;
 			takeStartupMessage?: () => Promise<StartupMessageOffer | null>;
 			dismissStartupMessage?: (id: string) => Promise<boolean>;

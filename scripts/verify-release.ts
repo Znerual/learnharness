@@ -12,17 +12,25 @@
  * builder (app-builder-lib 26.15.3) — these are the artifacts it actually
  * emits for this repo's electron-builder.yml, not pattern guesses:
  *
- *   mac (dmg + zip, arm64; no user artifactName there):
+ * The product is "LearnHarness Vault" (own install identity, docs/adr/0008);
+ * the installer FILE names keep the prefix "LearnHarness-", forced per
+ * target with a literal artifactName, because the update feed, the vault
+ * host's publish scripts and the website name them.
+ *
+ *   mac (dmg + zip, arm64; mac.artifactName "LearnHarness-${version}-${arch}-mac.${ext}"
+ *            names the zip, dmg.artifactName "LearnHarness-${version}-${arch}.${ext}"
+ *            the dmg; the names are the ones electron-builder gave by default
+ *            while the product name was "LearnHarness"):
  *     dmg    LearnHarness-<v>-arm64.dmg       + .blockmap (createBlockmap)
  *     zip    LearnHarness-<v>-arm64-mac.zip   + .blockmap (createBlockmap;
  *            Squirrel.Mac updates from the ZIP — it IS the updater payload)
  *     feed   latest-mac.yml — files[0] is the ZIP (writeUpdateInfoFiles
  *            sorts zip first) and the legacy top-level path/sha512 point
  *            at it.
- *   win (nsis x64; artifactName "${productName}-${version}-${arch}-setup.${ext}"):
+ *   win (nsis x64; artifactName "LearnHarness-${version}-${arch}-setup.${ext}"):
  *     exe    LearnHarness-<v>-x64-setup.exe   + .blockmap (createBlockmap)
  *     feed   latest.yml — a single file entry, the exe.
- *   linux (AppImage + deb, x64; artifactName "${productName}-${version}-${arch}.${ext}"
+ *   linux (AppImage + deb, x64; artifactName "LearnHarness-${version}-${arch}.${ext}"
  *            is user-forced at the linux level, so it overrides BOTH targets'
  *            default name formats, and ${arch} expands per target ext:
  *            x64→x86_64 for AppImage, x64→amd64 for deb):
@@ -104,8 +112,10 @@ type Issues = Issue[];
 // Version + expected assets
 // ---------------------------------------------------------------------------
 
-/** Verified product name spelled into every artifact (electron-builder.yml productName). */
-const PRODUCT_NAME = "LearnHarness";
+/** Verified product name (electron-builder.yml productName). */
+const PRODUCT_NAME = "LearnHarness Vault";
+/** Spelled into every artifact by the literal artifactName of each target, not by productName. */
+const ARTIFACT_PREFIX = "LearnHarness";
 
 const VERSION_PATTERN = /^\d+\.\d+\.\d+(?:[-+][0-9A-Za-z.-]+)?$/;
 
@@ -119,17 +129,17 @@ export function checkVersion(version: unknown): { ok: true; version: string } | 
 /** The exact asset set the installed builder emits for this repo's config. */
 export function expectedAssets(version: string): ExpectedAssets {
 	const mac = {
-		dmg: `${PRODUCT_NAME}-${version}-arm64.dmg`,
-		zip: `${PRODUCT_NAME}-${version}-arm64-mac.zip`,
+		dmg: `${ARTIFACT_PREFIX}-${version}-arm64.dmg`,
+		zip: `${ARTIFACT_PREFIX}-${version}-arm64-mac.zip`,
 		feed: "latest-mac.yml",
 	};
 	const win = {
-		exe: `${PRODUCT_NAME}-${version}-x64-setup.exe`,
+		exe: `${ARTIFACT_PREFIX}-${version}-x64-setup.exe`,
 		feed: "latest.yml",
 	};
 	const linux = {
-		appImage: `${PRODUCT_NAME}-${version}-x86_64.AppImage`,
-		deb: `${PRODUCT_NAME}-${version}-amd64.deb`,
+		appImage: `${ARTIFACT_PREFIX}-${version}-x86_64.AppImage`,
+		deb: `${ARTIFACT_PREFIX}-${version}-amd64.deb`,
 		feed: "latest-linux.yml",
 	};
 	// Sidecar differential-update blockmaps: emitted for dmg, mac zip and
@@ -269,14 +279,19 @@ export function verifyConfigAssumptions(config: unknown, pkg: unknown): { ok: tr
 		JSON.stringify(actual) === JSON.stringify(expected);
 	if (!isPlainObject(config.mac)) bad("mac section missing");
 	else {
-		if (config.mac.artifactName != null) bad("mac.artifactName set — expected names no longer hold");
+		if (config.mac.artifactName !== "LearnHarness-${version}-${arch}-mac.${ext}") {
+			bad(`mac.artifactName changed (${JSON.stringify(config.mac.artifactName)}) — expected names no longer hold`);
+		}
+		if (!isPlainObject(config.dmg) || config.dmg.artifactName !== "LearnHarness-${version}-${arch}.${ext}") {
+			bad(`dmg.artifactName changed (${JSON.stringify(isPlainObject(config.dmg) ? config.dmg.artifactName : undefined)}) — expected names no longer hold`);
+		}
 		if (!sameTargets(config.mac.target, [{ target: "dmg", arch: ["arm64"] }, { target: "zip", arch: ["arm64"] }])) {
 			bad(`mac.target changed (${JSON.stringify(config.mac.target)}) — expected names no longer hold`);
 		}
 	}
 	if (!isPlainObject(config.win)) bad("win section missing");
 	else {
-		if (config.win.artifactName !== "${productName}-${version}-${arch}-setup.${ext}") {
+		if (config.win.artifactName !== "LearnHarness-${version}-${arch}-setup.${ext}") {
 			bad(`win.artifactName changed (${JSON.stringify(config.win.artifactName)}) — expected names no longer hold`);
 		}
 		if (!sameTargets(config.win.target, [{ target: "nsis", arch: ["x64"] }])) {
@@ -285,7 +300,7 @@ export function verifyConfigAssumptions(config: unknown, pkg: unknown): { ok: tr
 	}
 	if (!isPlainObject(config.linux)) bad("linux section missing");
 	else {
-		if (config.linux.artifactName !== "${productName}-${version}-${arch}.${ext}") {
+		if (config.linux.artifactName !== "LearnHarness-${version}-${arch}.${ext}") {
 			bad(`linux.artifactName changed (${JSON.stringify(config.linux.artifactName)}) — expected names no longer hold`);
 		}
 		if (!sameTargets(config.linux.target, [{ target: "AppImage", arch: ["x64"] }, { target: "deb", arch: ["x64"] }])) {

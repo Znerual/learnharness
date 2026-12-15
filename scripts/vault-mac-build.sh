@@ -123,9 +123,9 @@ node scripts/smoke-server.mjs --electron
 echo "== package (ad-hoc signed, not notarized)"
 CSC_IDENTITY_AUTO_DISCOVERY=false npx electron-builder --mac --arm64 --publish never -c.mac.identity=- -c.mac.notarize=false
 
-app="dist/mac-arm64/LearnHarness.app/Contents"
+app="dist/mac-arm64/LearnHarness Vault.app/Contents"
 node scripts/smoke-provider-runtime.mjs --standalone "$app/Resources/server/standalone"
-node scripts/smoke-provider-runtime.mjs --standalone "$app/Resources/server/standalone" --runtime "$app/MacOS/LearnHarness"
+node scripts/smoke-provider-runtime.mjs --standalone "$app/Resources/server/standalone" --runtime "$app/MacOS/LearnHarness Vault"
 
 # ── check what was packaged ───────────────────────────────────────────────────
 check="$(mktemp -d)"

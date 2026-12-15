@@ -135,7 +135,7 @@ Run npx electron-builder --win nsis --x64 --publish never `
 
 $unpacked = "dist\win-unpacked"
 Run node scripts/smoke-provider-runtime.mjs --standalone "$unpacked\resources\server\standalone"
-Run node scripts/smoke-provider-runtime.mjs --standalone "$unpacked\resources\server\standalone" --runtime "$unpacked\LearnHarness.exe"
+Run node scripts/smoke-provider-runtime.mjs --standalone "$unpacked\resources\server\standalone" --runtime "$unpacked\LearnHarness Vault.exe"
 
 # -- check what was packaged ---------------------------------------------------
 $check = Join-Path ([System.IO.Path]::GetTempPath()) ("lh-vault-check-" + [guid]::NewGuid())

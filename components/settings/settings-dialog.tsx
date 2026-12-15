@@ -50,6 +50,7 @@ import {
 import { useAppearance } from "./appearance.tsx";
 import { SettingsSection } from "./controls.tsx";
 import { UpdateSettings } from "./update-settings.tsx";
+import { OriginalInstallSettings } from "./original-install-settings.tsx";
 import { DataFolderSetting, DeviceSettings } from "./device-settings.tsx";
 import { useAndroidShell, useAndroidBack } from "@/components/android-shell";
 import { VoiceModeGroup } from "./on-device-speech.tsx";
@@ -569,6 +570,7 @@ export function SettingsDialogBody({
 								>
 									<DeviceSettings />
 									<DataFolderSetting />
+									<OriginalInstallSettings />
 									{android && <VoiceModeGroup />}
 									<UpdateSettings
 										autoUpdate={record.general?.autoUpdate ?? true}
